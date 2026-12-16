@@ -34,13 +34,20 @@ html, body {
   -webkit-touch-callout: none;
   -webkit-text-size-adjust: 100%;
   -webkit-tap-highlight-color: transparent;
-  touch-action: none;
+  /* manipulation = no double-tap zoom; scroll lists opt back into pan-y. */
+  touch-action: manipulation;
   overscroll-behavior: none;
   position: fixed;
   inset: 0;
 }
 
-#app { position: absolute; inset: 0; overflow: hidden; }
+/* #app tracks the VISIBLE viewport (main.js writes --vvw/--vvh from
+   visualViewport); the 100% fallback is the fixed body box. */
+#app {
+  position: absolute; top: 0; left: 0; right: auto; bottom: auto;
+  width: var(--vvw, 100%); height: var(--vvh, 100%);
+  overflow: hidden;
+}
 
 #game {
   position: absolute;
@@ -235,6 +242,7 @@ html, body {
   height: 28px; /* fat hit target */
   background: transparent;
   pointer-events: auto;
+  touch-action: none;
 }
 #power::-webkit-slider-runnable-track, #sb-time::-webkit-slider-runnable-track {
   height: 8px;
@@ -308,7 +316,7 @@ html, body {
 #if-more { padding: 8px 16px; font-weight: 800; color: var(--text); opacity: 0.75; min-height: 46px; display: flex; align-items: center; }
 
 /* Sandbox bar (T8.4) */
-#sandbox-bar { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px; position: absolute; left: 10px; right: 10px; bottom: calc(68px + var(--sab)); pointer-events: none; }
+#sandbox-bar { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px; position: absolute; left: calc(10px + var(--sal)); right: calc(10px + var(--sar)); bottom: calc(68px + var(--sab)); pointer-events: none; }
 #sandbox-bar > * { flex: none; pointer-events: auto; }
 #sb-mats { display: flex; gap: 0; overflow: hidden; padding: 0; }
 .sb-mat {
@@ -443,7 +451,7 @@ html, body {
 
 /* generic screen content */
 .screen-body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; padding: 6px 18px 12px; overflow: hidden; }
-.screen-body.scroll { overflow-y: auto; touch-action: pan-y; }
+.screen-body.scroll { overflow-y: auto; touch-action: pan-y; -webkit-overflow-scrolling: touch; }
 
 /* MORE + STORE */
 .more-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 8px 22px; align-content: start; }
@@ -643,7 +651,8 @@ html, body {
 /* modals rendered in #screens */
 .modal-ov {
   position: absolute; inset: 0; z-index: 45; display: flex; align-items: center; justify-content: center;
-  background: rgba(10, 12, 18, 0.72); padding: 14px;
+  background: rgba(10, 12, 18, 0.72);
+  padding: calc(14px + var(--sat)) calc(14px + var(--sar)) calc(14px + var(--sab)) calc(14px + var(--sal));
 }
 .modal-card {
   position: relative; display: flex; flex-direction: column; gap: 8px; padding: 16px; max-height: 94%; max-width: 94%;
@@ -655,11 +664,11 @@ html, body {
 .modal-x { width: 36px; height: 36px; background: var(--panel-dark); border: 2px solid rgba(0,0,0,0.45); border-radius: 6px; color: var(--text); font-weight: 800; font-size: 16px; cursor: pointer; pointer-events: auto; }
 
 /* in-run ARMORY modal */
-.armory-modal { width: min(900px, 94vw); height: min(560px, 92vh); }
+.armory-modal { width: min(900px, 94vw); height: min(560px, 100%); }
 .fam-chips { display: flex; gap: 6px; flex-wrap: wrap; }
 .chip { pointer-events: auto; background: var(--panel-dark); border: 2px solid rgba(0,0,0,0.4); border-radius: 6px; color: var(--text); font: inherit; font-weight: 800; font-size: 11px; letter-spacing: 0.06em; padding: 6px 10px; cursor: pointer; text-transform: uppercase; }
 .chip.active { background: var(--yellow); color: #1A1408; border-color: rgba(0,0,0,0.5); }
-.am-scroll { flex: 1; min-height: 0; overflow-y: auto; touch-action: pan-y; display: flex; flex-direction: column; gap: 10px; padding-right: 4px; }
+.am-scroll { flex: 1; min-height: 0; overflow-y: auto; touch-action: pan-y; -webkit-overflow-scrolling: touch; display: flex; flex-direction: column; gap: 10px; padding-right: 4px; }
 .am-section-head { display: flex; align-items: center; justify-content: space-between; margin-top: 4px; }
 .am-section-title { font-weight: 800; font-size: 13px; letter-spacing: 0.1em; color: var(--yellow); text-transform: uppercase; }
 .am-ready { font-weight: 800; font-size: 11px; letter-spacing: 0.08em; opacity: 0.85; text-transform: uppercase; }
@@ -681,8 +690,8 @@ html, body {
 .am-tag.locked { background: rgba(0,0,0,0.35); color: #B0B6BD; }
 
 /* playback modal */
-.playback-card { width: min(620px, 94vw); max-height: 86vh; }
-.shot-list { flex: 1; min-height: 0; overflow-y: auto; touch-action: pan-y; display: flex; flex-direction: column; gap: 6px; }
+.playback-card { width: min(620px, 94vw); max-height: 86%; }
+.shot-list { flex: 1; min-height: 0; overflow-y: auto; touch-action: pan-y; -webkit-overflow-scrolling: touch; display: flex; flex-direction: column; gap: 6px; }
 .shot-row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; background: var(--panel-dark); border: 2px solid rgba(0,0,0,0.35); border-radius: 6px; }
 .shot-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .shot-name { font-weight: 800; font-size: 13px; letter-spacing: 0.05em; text-transform: uppercase; }
@@ -762,6 +771,12 @@ html, body {
   z-index: 60; pointer-events: none; text-transform: uppercase; white-space: nowrap; max-width: 92vw; overflow: hidden; text-overflow: ellipsis;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
 }
+
+/* iOS: form controls need >= 16 px text or Safari zooms the page on focus */
+@media (pointer: coarse) {
+  input, select, textarea { font-size: 16px; }
+}
+button, select, .am-card, .arm-card, .stage-card, .menu-card, .hub-card { touch-action: manipulation; }
 
 /* ---------- rotate overlay ---------- */
 #rotate-overlay {

@@ -23,6 +23,33 @@ const renderer = new Renderer(canvas);
 const progress = new Progress();
 const game = new Game(renderer, opts);
 const ui = new UI({ game, renderer, progress });
+
+// --- iPhone Safari viewport sync (visualViewport-safe layout) ---
+// iOS toolbars, the home indicator and the keyboard change the VISIBLE
+// viewport, not the layout viewport (100vh overflows behind the toolbar).
+// #app is sized from visualViewport in CSS px via --vvw / --vvh so the canvas
+// and all UI layers always match what the player can see.
+let vpRaf = 0;
+function syncViewport() {
+  const vv = window.visualViewport;
+  const w = Math.round(vv ? vv.width : window.innerWidth);
+  const h = Math.round(vv ? vv.height : window.innerHeight);
+  document.documentElement.style.setProperty('--vvw', `${w}px`);
+  document.documentElement.style.setProperty('--vvh', `${h}px`);
+}
+function onViewportChange() {
+  syncViewport();
+  if (vpRaf) return;
+  vpRaf = requestAnimationFrame(() => { vpRaf = 0; renderer.resize(); });
+}
+syncViewport();
+renderer.resize();
+window.addEventListener('resize', onViewportChange);
+window.addEventListener('orientationchange', () => { onViewportChange(); setTimeout(onViewportChange, 250); });
+if (window.visualViewport) {
+  window.visualViewport.addEventListener('resize', onViewportChange);
+  window.visualViewport.addEventListener('scroll', onViewportChange);
+}
 // T9.1 bench: ?bench=1 overlays FPS + update/render ms (also read by verify)
 const bench = { on: q.get('bench') === '1', u: 0, r: 0, frames: 0, steps: 0, el: null };
 const loop = new Loop(
@@ -223,8 +250,10 @@ canvas.addEventListener('pointermove', (e) => {
   if (painting) { paintAt(e); return; }
   if (aiming) aimFromEvent(e);
 });
-canvas.addEventListener('pointerup', () => { aiming = false; painting = false; lastPaint = null; });
-canvas.addEventListener('pointercancel', () => { aiming = false; painting = false; lastPaint = null; });
+function endCanvasPointer() { aiming = false; painting = false; lastPaint = null; }
+canvas.addEventListener('pointerup', endCanvasPointer);
+canvas.addEventListener('pointercancel', endCanvasPointer);
+canvas.addEventListener('lostpointercapture', endCanvasPointer);
 
 function aimFromEvent(e) {
   const w = renderer.toWorld(e.clientX, e.clientY);
@@ -255,15 +284,47 @@ function paintAt(e, first = false) {
 }
 
 // --- iOS Safari guards ---
-// Pause the sim while the tab/app is hidden (sleep/wake resume, T9.4)
+// Pause the sim while the tab/app is hidden (sleep/wake resume, T9.4).
+// On wake: drop the rAF gap (no sim jump) and restore the exact prior speed,
+// but stay frozen while the pause modal or an in-run modal is open. Save on
+// hide/pagehide because iOS can kill a backgrounded tab without warning.
+let hiddenBySystem = false;
+function resumeClock() {
+  loop.resync();
+  const paused = ui.modalOpen() || !menuOverlay.classList.contains('hidden');
+  loop.timeScale = paused ? 0 : (ui.inGameplay() ? (game.timeScale || 1) : 1);
+}
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { loop.timeScale = 0; }
-  else if (!ui.modalOpen() && !menuOverlay.classList.contains('hidden')) loop.timeScale = 0;
-  else if (ui.inGameplay()) loop.timeScale = game.timeScale || 1;
+  if (document.hidden) {
+    hiddenBySystem = true;
+    loop.timeScale = 0;
+    progress.save();
+  } else if (hiddenBySystem) {
+    hiddenBySystem = false;
+    resumeClock();
+    onViewportChange();
+  }
 });
-document.addEventListener('gesturestart', (e) => e.preventDefault());
+window.addEventListener('pagehide', () => { progress.save(); });
+window.addEventListener('pageshow', (e) => {
+  loop.resync();
+  onViewportChange();
+  if (e.persisted) { hiddenBySystem = false; resumeClock(); }
+});
+// Pinch-zoom suppression (iOS Safari fires gesture* for pinch; touch-action
+// alone does not stop it on older versions).
+for (const ev of ['gesturestart', 'gesturechange', 'gestureend']) {
+  document.addEventListener(ev, (e) => e.preventDefault());
+}
 document.addEventListener('dblclick', (e) => e.preventDefault());
-document.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
+// Block page pan/bounce, but let scrollable UI lists, textareas and form
+// controls (sliders, selects) keep their native touch behaviour.
+document.addEventListener('touchmove', (e) => {
+  if (e.touches && e.touches.length > 1) { e.preventDefault(); return; }
+  const t = e.target;
+  if (t && t.closest && t.closest('.am-scroll, .shot-list, .screen-body.scroll, input, select, textarea')) return;
+  e.preventDefault();
+}, { passive: false });
 window.addEventListener('load', () => setTimeout(() => window.scrollTo(0, 1), 100));
 
 // HUD sync on the render cadence

@@ -261,8 +261,12 @@ scene + pause modal · T8.2 campaign stages · T8.3 fortress upgrades · T8.4
 sandbox · T8.5 progression/economy · T9.1 bench overlay + background cache ·
 T9.2 touch/input · T9.5 catalog-fidelity pass (preview bg variants + SLOW
 zoom + card-open hold, pip tones, carousel NEXT, locked TRY IN RANGE, armory
-tabs, menu XP strip/NEW BEST, store bundle sizes, cap-crush flash, `?shot=N`).
-verify.py 15/15 PASS (dev/verify.py + dev/suites_t4_t9.py).
+tabs, menu XP strip/NEW BEST, store bundle sizes, cap-crush flash, `?shot=N`) ·
+T9.6 iPhone Safari audit (visualViewport-sized #app + canvas, safe-area
+sandbox/modal padding, touchmove guard allows UI scroll lists, gesture/pinch
+suppression, sleep/wake pause + resync + pagehide save, private-mode
+localStorage fallback, preview renderer dispose, DPR backing-store cap).
+verify.py 16/16 PASS (dev/verify.py + dev/suites_t4_t9.py).
 
 Key files added: `game/js/game/progress.js`, `campaign.js`, `preview.js`,
 `game/js/ui/screens.js`; `game/js/main.js`, `index.html`, `css/main.css`
@@ -272,8 +276,8 @@ SMASHING banner) before the aim UI returns.
 
 Next, in order:
 1. **T9.4 ship**: enable GitHub Pages (Settings → Pages → Deploy from a branch,
-   `main` / root) if not already on; on-device Safari pass (load time, frame
-   pacing, rotation, sleep/wake resume).
+   `main` / root) if not already on; on-device iPhone Safari pass (load time,
+   frame pacing, rotation, sleep/wake resume, safe-area insets on a notch phone).
 2. **T9.3 footage-diff verification**: `?shot=N` is built and deterministic;
    image-diff against extracted footage frames needs the footage (not in repo).
 3. **T9.1**: dirty-rect rendering; measure on a real iPhone (headless bench:

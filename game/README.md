@@ -112,8 +112,10 @@ impact-preview player (T7), campaign/fortress upgrades/sandbox/progression
 (T8.2–8.5), `?bench=1` overlay, compact landscape CSS + visibility pause,
 background layer cache, T9.5 catalog-fidelity pass (preview bg variants, SLOW
 zoom, card-open hold, pip tones, carousel NEXT, locked TRY IN RANGE, armory
-tabs, menu XP strip/NEW BEST, store bundle sizes, cap-crush flash, `?shot=N`)
-— verify.py 15/15 PASS.
+tabs, menu XP strip/NEW BEST, store bundle sizes, cap-crush flash, `?shot=N`),
+T9.6 iPhone Safari audit (visualViewport-sized app + canvas, safe-area
+padding, scroll-friendly touch guard, pinch/gesture suppression, sleep/wake
+pause + resync, private-mode storage fallback) — verify.py 16/16 PASS.
 
 NEXT: enable GitHub Pages (main / root) + on-device iPhone Safari pass; T9.3
 footage image-diff (needs footage); T9.1 dirty-rect rendering.

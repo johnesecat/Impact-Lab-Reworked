@@ -270,9 +270,17 @@ Goal: a **1:1 browser replica** of the mobile game captured in the 29 source vid
 - Physics: capped rounds (APC CAPPED, APBC, APCBC) get a two-stage cap-crush flash (soft cap puff, then hard core engages).
 - Verified by `dev/verify.py` suite T9.5-CATALOG.
 
+### T9.6 iPhone Safari audit — DONE
+- Viewport: `#app` is sized from `visualViewport` in CSS px (`--vvw` / `--vvh`) so the canvas and all UI layers match the visible area when the iOS toolbars or keyboard change; no `vh` units remain in CSS (modals size as % of their overlay). Canvas resizes through `ResizeObserver` + resize/orientation/visualViewport listeners; DPR capped at 3 with a 4.2 M px backing-store budget; `toWorld()` uses the live canvas rect.
+- Safe areas: HUD, screens and modals overlay padding use all four `env(safe-area-inset-*)` vars; the sandbox bar now also uses left/right insets.
+- Touch: body `touch-action: manipulation` (was `none`, which blocked scrolling inside UI lists); the touchmove guard lets `.am-scroll`, `.shot-list`, `.screen-body.scroll` and form controls keep native touch behaviour and blocks multi-touch pinch; `gesturestart/change/end` and `dblclick` are suppressed; range sliders use `touch-action: none`; form controls get 16 px text on coarse pointers (no iOS focus zoom).
+- Sleep/wake: `visibilitychange` freezes the sim and saves; on wake `loop.resync()` drops the rAF gap and restores the prior speed, but stays frozen while the pause menu or an in-run modal is open; `pagehide` saves, `pageshow` resyncs; the preview renderer is disposed when leaving the round file.
+- Private mode: `localStorage` get/set are wrapped in try/catch; verified with a throwing `localStorage` getter (Progress runs in memory without errors).
+- Verified by suite T9.6-SAFARI (844×390, DPR 3, mobile + touch emulation, Chromium). Not verified on real iPhone hardware.
+
 ### T9.4 Ship — PARTIAL
 - README with controls/modes, static site on GitHub Pages (`main` branch, root), final on-device Safari pass (load time, frame pacing, rotation, sleep/wake resume).
-- Done: root `index.html` redirects to `./game/` (keeps query/hash), `.nojekyll`, root `README.md` with controls/modes/harness; files committed and pushed to `main`.
+- Done: root `index.html` redirects to `./game/` (keeps query/hash), `.nojekyll`, root `README.md` with controls/modes/harness; files committed and pushed to `main`; T9.6 Safari audit applied and verified (16 suites).
 - Not done: GitHub Pages must be enabled in repo Settings → Pages (Source: Deploy from a branch, `main` / root) if it is not already on; no real iPhone Safari run (headless Chromium only).
 
 ---

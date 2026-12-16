@@ -18,6 +18,8 @@ export class Loop {
     requestAnimationFrame(this._frame);
   }
   stop() { this.running = false; }
+  // Drop accumulated time and restart the clock (sleep/wake, bfcache restore).
+  resync() { this.last = performance.now(); this.acc = 0; }
   _frame(now) {
     if (!this.running) return;
     let dt = (now - this.last) / 1000;

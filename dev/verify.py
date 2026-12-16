@@ -277,13 +277,13 @@ async def t_patterns(p):
     print(("PASS" if ok_all else "FAIL"), "PATTERNS", json.dumps(out))
     return ok_all
 
-from suites_t4_t9 import t_t4_fx, t_t53_inflight, t_t6_ui, t_t7_preview, t_t8_progress, t_t95_catalog
+from suites_t4_t9 import t_t4_fx, t_t53_inflight, t_t6_ui, t_t7_preview, t_t8_progress, t_t95_catalog, t_t96_safari
 
 async def main():
     async with async_playwright() as p:
         results = []
         for t in (t_idle, t_warnings, t_flat, t_angled, t_fx, t_wood_fire, t_menu_reset, t_archetypes, t_patterns,
-                  t_t4_fx, t_t53_inflight, t_t6_ui, t_t7_preview, t_t8_progress, t_t95_catalog):
+                  t_t4_fx, t_t53_inflight, t_t6_ui, t_t7_preview, t_t8_progress, t_t95_catalog, t_t96_safari):
             try: results.append(await t(p))
             except Exception as e:
                 print("ERROR", t.__name__, e); results.append(False)

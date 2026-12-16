@@ -479,3 +479,82 @@ async def t_t95_catalog(p):
     out["SHOT"] = {"ready": imgs[0]["ready"], "frames": imgs[0]["frames"], "same": imgs[0]["data"] == imgs[1]["data"]}; ok_all &= ok_d
     print(("PASS" if ok_all else "FAIL"), "T9.5-CATALOG", json.dumps(out))
     return ok_all
+
+
+async def t_t96_safari(p):
+    """T9.6 iPhone Safari audit: visualViewport-sized #app + canvas (DPR cap),
+    resize/toolbar shrink, rect-based toWorld, touchmove guard (canvas blocked,
+    scroll lists allowed), visibility sleep/wake pause + resume + pagehide save,
+    localStorage blocked (private mode) fallback, preview renderer dispose,
+    no vh units / safe-area paddings present."""
+    ok_all, out = True, {}
+    b = await p.chromium.launch()
+    ctx = await b.new_context(viewport={"width": 844, "height": 390}, device_scale_factor=3, is_mobile=True, has_touch=True)
+    page = await ctx.new_page()
+    errs = []
+    page.on("pageerror", lambda e: errs.append(str(e)))
+    page.on("console", lambda m: errs.append(m.text) if m.type == "error" else None)
+    await page.goto(BASE + "?scene=range&power=300", wait_until="networkidle")
+    await page.wait_for_timeout(900)
+    size = await page.evaluate("()=>{const c=document.getElementById('game'),r=document.getElementById('app').getBoundingClientRect();return {cw:c.width,ch:c.height,aw:Math.round(r.width),ah:Math.round(r.height),vh:getComputedStyle(document.documentElement).getPropertyValue('--vvh').trim()}}")
+    ok_s = size["cw"] == 2532 and size["ch"] == 1170 and size["aw"] == 844 and size["ah"] == 390 and size["vh"] == "390px"
+    await page.set_viewport_size({"width": 844, "height": 330}); await page.wait_for_timeout(250)
+    shrunk = await page.evaluate("()=>{const c=document.getElementById('game'),r=document.getElementById('app').getBoundingClientRect();return {ch:c.height,ah:Math.round(r.height),vh:getComputedStyle(document.documentElement).getPropertyValue('--vvh').trim()}}")
+    ok_s &= shrunk["ch"] == 990 and shrunk["ah"] == 330 and shrunk["vh"] == "330px"
+    await page.set_viewport_size({"width": 844, "height": 390}); await page.wait_for_timeout(250)
+    out["VIEWPORT"] = {"size": size, "shrunk": shrunk}; ok_all &= ok_s
+    tw = await page.evaluate("()=>{const r=__ui.renderer,c=r.canvas.getBoundingClientRect();const w=r.toWorld(c.width/2,c.height/2);return {dx:Math.abs(w.x-r.cam.x),dy:Math.abs(w.y-r.cam.y)}}")
+    ok_tw = tw["dx"] < 1e-6 and tw["dy"] < 1e-6; out["TOWORLD"] = tw; ok_all &= ok_tw
+    tm_canvas = await page.evaluate("()=>{const e=new Event('touchmove',{bubbles:true,cancelable:true});Object.defineProperty(e,'touches',{value:[{}]});document.getElementById('game').dispatchEvent(e);return e.defaultPrevented;}")
+    await page.evaluate("()=>{__ui.showScreen('armory'); __ui.openArmoryModal();}"); await page.wait_for_timeout(200)
+    tm_scroll = await page.evaluate("()=>{const t=document.querySelector('.am-scroll');if(!t)return null;const e=new Event('touchmove',{bubbles:true,cancelable:true});Object.defineProperty(e,'touches',{value:[{}]});t.dispatchEvent(e);return e.defaultPrevented;}")
+    ok_tm = tm_canvas is True and tm_scroll is False; out["TOUCHMOVE"] = {"canvasPrev": tm_canvas, "scrollPrev": tm_scroll}; ok_all &= ok_tm
+    await page.evaluate("()=>{__ui.closeModal(); __ui.showScreen(null);}"); await page.wait_for_timeout(150)
+    vis = await page.evaluate("""()=>{
+      let saves=0; const orig=Storage.prototype.setItem; Storage.prototype.setItem=function(...a){saves++;return orig.apply(this,a);};
+      const setHidden=(v)=>Object.defineProperty(document,'hidden',{value:v,configurable:true});
+      setHidden(true); document.dispatchEvent(new Event('visibilitychange'));
+      const hid={ts:__loop.timeScale,saves};
+      setHidden(false); document.dispatchEvent(new Event('visibilitychange'));
+      const woke={ts:__loop.timeScale};
+      document.getElementById('menu-btn').click();
+      setHidden(true); document.dispatchEvent(new Event('visibilitychange'));
+      setHidden(false); document.dispatchEvent(new Event('visibilitychange'));
+      const afterMenuWake={ts:__loop.timeScale,open:!document.getElementById('menu-overlay').classList.contains('hidden')};
+      document.getElementById('menu-resume').click();
+      const resumed={ts:__loop.timeScale};
+      window.dispatchEvent(new Event('pagehide'));
+      Storage.prototype.setItem=orig;
+      return {hid,woke,afterMenuWake,resumed,saves};
+    }""")
+    ok_v = (vis["hid"]["ts"] == 0 and vis["hid"]["saves"] >= 1 and vis["woke"]["ts"] == 1
+            and vis["afterMenuWake"]["ts"] == 0 and vis["afterMenuWake"]["open"] is True
+            and vis["resumed"]["ts"] == 1 and vis["saves"] >= 3)
+    out["WAKE"] = vis; ok_all &= ok_v
+    priv = await page.evaluate("""async ()=>{
+      const P=await import('./js/game/progress.js');
+      const d=Object.getOwnPropertyDescriptor(window,'localStorage');
+      Object.defineProperty(window,'localStorage',{configurable:true,get(){throw new DOMException('denied','SecurityError');}});
+      let ok=false,err='';
+      try{const pr=new P.Progress();pr.addCoins(10);pr.save();ok=pr.coins===10&&pr.ownsRound('AP_SOLID_SHOT');}catch(e){err=String(e);}
+      Object.defineProperty(window,'localStorage',d);
+      return {ok,err};
+    }""")
+    ok_p = priv["ok"] is True and priv["err"] == ""; out["PRIVATEMODE"] = priv; ok_all &= ok_p
+    await page.evaluate("()=>{__ui.roundFileKey='SOFT_NOSE'; __ui.showScreen('roundfile');}"); await page.wait_for_timeout(250)
+    pv1 = await page.evaluate("()=>({ro:!!__ui.preview.renderer._ro, cw:__ui.preview.canvas.width})")
+    await page.evaluate("()=>__ui.showScreen('armory')"); await page.wait_for_timeout(150)
+    pv2 = await page.evaluate("()=>({preview:__ui.preview})")
+    ok_pv = pv1["ro"] is True and pv1["cw"] > 0 and pv2["preview"] is None
+    out["PREVIEW"] = {"open": pv1, "after": pv2}; ok_all &= ok_pv
+    css = await page.evaluate("""()=>{
+      const txt=[...document.styleSheets].flatMap(s=>{try{return [...s.cssRules].map(r=>r.cssText)}catch(e){return []}}).join('\\n');
+      return {vh:/\\d(vh|dvh|svh|lvh)/.test(txt), safe:txt.includes('safe-area-inset'), modalPadding:/modal-ov[^}]*var\\(--sab\\)/.test(txt), coarse:matchMedia('(pointer: coarse)').matches};
+    }""")
+    ok_css = css["vh"] is False and css["safe"] is True and css["modalPadding"] is True
+    out["CSS"] = css; ok_all &= ok_css
+    ok_all &= not errs; out["errs"] = errs
+    await page.screenshot(path=f"{SHOT}_safari_844.png")
+    await b.close()
+    print(("PASS" if ok_all else "FAIL"), "T9.6-SAFARI", json.dumps(out))
+    return ok_all

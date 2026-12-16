@@ -54,7 +54,7 @@ export class PreviewPlayer {
     this._raf = null;
   }
 
-  destroy() { this.stop(); this.game = null; }
+  destroy() { this.stop(); this.renderer.dispose(); this.game = null; }
 
   setRound(key) {
     this.roundKey = key;

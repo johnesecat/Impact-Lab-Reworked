@@ -23,19 +23,49 @@ export class Renderer {
     this.scale = 1;   // logical→device
     this.offX = 0;    // letterbox offsets (device px)
     this.offY = 0;
+    this._cw = 0; this._ch = 0; this._dpr = 0; // last sized CSS box + DPR
     this.resize();
-    window.addEventListener('resize', () => this.resize());
-    window.addEventListener('orientationchange', () => setTimeout(() => this.resize(), 60));
+    // Size changes: window resize / orientation (iOS fires late, hence 60 ms
+    // re-check), visualViewport (toolbar collapse, keyboard), and a
+    // ResizeObserver on the canvas' CSS box (covers the preview sub-canvas
+    // and iOS layout changes). resize() is a no-op when nothing changed.
+    this._onResize = () => this.resize();
+    this._onOrient = () => { this.resize(); setTimeout(this._onResize, 60); setTimeout(this._onResize, 300); };
+    window.addEventListener('resize', this._onResize);
+    window.addEventListener('orientationchange', this._onOrient);
+    if (window.visualViewport) window.visualViewport.addEventListener('resize', this._onResize);
+    if (typeof ResizeObserver !== 'undefined') {
+      this._ro = new ResizeObserver(() => this.resize());
+      this._ro.observe(this.canvas);
+    }
+  }
+
+  // Stop watching the DOM (preview players are created/destroyed per card).
+  dispose() {
+    window.removeEventListener('resize', this._onResize);
+    window.removeEventListener('orientationchange', this._onOrient);
+    if (window.visualViewport) window.visualViewport.removeEventListener('resize', this._onResize);
+    if (this._ro) { this._ro.disconnect(); this._ro = null; }
+    this._bg = null;
   }
 
   resize() {
     // Use the canvas' own CSS box when it is a sub-viewport (ROUND FILE
     // impact preview, T7.1); full-window canvas falls back to window size.
-    const w = this.canvas.clientWidth || window.innerWidth;
-    const h = this.canvas.clientHeight || window.innerHeight;
-    this.dpr = Math.min(window.devicePixelRatio || 1, 3);
-    this.canvas.width = Math.round(w * this.dpr);
-    this.canvas.height = Math.round(h * this.dpr);
+    const cw = this.canvas.clientWidth || window.innerWidth || 1;
+    const ch = this.canvas.clientHeight || window.innerHeight || 1;
+    // Cap the device-pixel ratio so the backing store stays inside iOS
+    // Safari's canvas memory / area budget (4.2 M px); phones at DPR 3 stay
+    // below it, very large tablets get a slightly lower DPR instead of a
+    // failed or slow canvas allocation.
+    let dpr = Math.min(window.devicePixelRatio || 1, 3);
+    const MAX_PX = 4200000;
+    if (cw * ch * dpr * dpr > MAX_PX) dpr = Math.max(1, Math.sqrt(MAX_PX / (cw * ch)));
+    if (cw === this._cw && ch === this._ch && dpr === this._dpr) return; // unchanged
+    this._cw = cw; this._ch = ch; this._dpr = dpr;
+    this.dpr = dpr;
+    this.canvas.width = Math.round(cw * dpr);
+    this.canvas.height = Math.round(ch * dpr);
     this.scale = Math.min(this.canvas.width / REF_W, this.canvas.height / REF_H);
     this.offX = (this.canvas.width - REF_W * this.scale) / 2;
     this.offY = (this.canvas.height - REF_H * this.scale) / 2;
@@ -47,9 +77,15 @@ export class Renderer {
   viewX() { return (this.cam.x * PX * this.cam.zoom - REF_W / 2) * this.scale; }
   viewY() { return (this.cam.y * PX * this.cam.zoom - REF_H / 2) * this.scale; }
 
-  // client (CSS px) → world px — inverse of the above, for touch aiming
+  // client (CSS px) → world px — inverse of the above, for touch aiming.
+  // Reads the live canvas rect so it stays correct if the visual viewport is
+  // offset (iOS toolbar / keyboard) or the CSS box is letterboxed.
   toWorld(clientX, clientY) {
-    const dx = clientX * this.dpr, dy = clientY * this.dpr;
+    const r = this.canvas.getBoundingClientRect();
+    const rw = r.width || this.canvas.clientWidth || 1;
+    const rh = r.height || this.canvas.clientHeight || 1;
+    const dx = (clientX - r.left) * (this.canvas.width / rw);
+    const dy = (clientY - r.top) * (this.canvas.height / rh);
     return {
       x: this.cam.x + ((dx - this.offX) / this.scale - REF_W / 2) / (PX * this.cam.zoom),
       y: this.cam.y + ((dy - this.offY) / this.scale - REF_H / 2) / (PX * this.cam.zoom),
