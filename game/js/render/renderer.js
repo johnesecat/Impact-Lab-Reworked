@@ -1,7 +1,7 @@
 // Canvas 2D renderer — reference frame 2554×1180 @ zoom 1.0, world pixel = 12
 // logical px (guide §1, §5.1). Letterboxed scale-to-fit, DPR aware.
 
-import { MATERIALS, heatColor } from '../physics/materials.js';
+import { MAT, MATERIALS, heatColor } from '../physics/materials.js';
 
 const REF_W = 2554, REF_H = 1180;
 export const PX = 12; // screen px per world pixel at zoom 1.0 (locked constant)
@@ -116,6 +116,58 @@ export class Renderer {
     ctx.drawImage(this._bg, 0, 0);
   }
 
+  // Colour helper for the projectile shell art: lighten (f>0) / darken (f<0).
+  _shade(hex, f) {
+    const n = parseInt(hex.slice(1), 16);
+    let r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+    if (f >= 0) { r += (255 - r) * f; g += (255 - g) * f; b += (255 - b) * f; }
+    else { const k = 1 + f; r *= k; g *= k; b *= k; }
+    const h = (v) => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0');
+    return '#' + h(r) + h(g) + h(b);
+  }
+
+  // In-flight projectile art (video reference: 8×4 world-px pixel shell with
+  // vertical shading, olive hull, bright orange nose band, copper rear ring,
+  // dark flat base, rounded ogive tip). Drawn aligned with the flight angle
+  // and sized in world pixels so it scales with the camera zoom.
+  _drawShell(ctx, game, pr) {
+    const r = game.round;
+    const s = game.projStats();
+    const u = PX * this.cam.zoom * this.scale;
+    const ang = pr.artAngle ?? (game.aim.angle || 0);
+    const hull = (r.inFlight && r.inFlight.body) || '#77806E';
+    const accent = (r.inFlight && r.inFlight.rear) || '#E8791E';
+    const rows = 4, cols = 8;
+    // column palettes: [top highlight, upper, lower, shadow]
+    const hullRow = [this._shade(hull, 0.34), hull, this._shade(hull, -0.14), this._shade(hull, -0.40)];
+    const colPal = [
+      [this._shade(hull, -0.24), this._shade(hull, -0.40), this._shade(hull, -0.50), this._shade(hull, -0.62)], // base
+      hullRow,
+      ['#D8B46A', '#B57B3E', '#8A5A2C', '#5A3B1C'], // copper / brass rear ring
+      hullRow,
+      hullRow,
+      [this._shade(accent, 0.26), accent, this._shade(accent, -0.12), this._shade(accent, -0.34)], // orange band
+      [this._shade(hull, 0.44), this._shade(hull, 0.14), this._shade(hull, -0.10), this._shade(hull, -0.34)], // nose
+      [this._shade(hull, 0.60), this._shade(hull, 0.56), this._shade(hull, 0.06), this._shade(hull, -0.22)], // tip
+    ];
+    ctx.save();
+    ctx.translate(this.sx(s.x), this.sy(s.y));
+    ctx.rotate(ang);
+    for (let c = 0; c < cols; c++) {
+      const x = (c - cols / 2) * u;
+      for (let rr = 0; rr < rows; rr++) {
+        // rounded ogive tip: col 7 only on the middle two rows
+        if (c === cols - 1 && (rr === 0 || rr === rows - 1)) continue;
+        ctx.fillStyle = colPal[c][rr];
+        ctx.fillRect(x, (rr - rows / 2) * u, u + 0.5, u + 0.5);
+      }
+    }
+    // soft specular glint on the upper nose
+    ctx.fillStyle = this._shade(hull, 0.6);
+    ctx.fillRect((cols / 2 - 1.6) * u, (-rows / 2 + 0.9) * u, u * 0.42, u * 0.28);
+    ctx.restore();
+  }
+
   // Small wheeled cannon drawn over the launcher block; the barrel follows the
   // aim angle so the player sees the shot direction on the gun itself.
   _drawCannon(ctx, game) {
@@ -163,8 +215,13 @@ export class Renderer {
     this.frame = (this.frame || 0) + 1;
     const flick = (this.frame / 5) | 0; // ~12 fps smolder flicker clock (gp2 f2050–3592)
     const s = PX * this.cam.zoom * this.scale;
+    // In-flight projectile → shaded shell art (below); skip its raw sim pixels.
+    // SLOW preview cutaway passes keep the per-part pixel rendering (guide §6.4).
+    const prArt = game && game.projectile;
+    const shell = prArt && prArt.phase === 'IN_FLIGHT' && !game.previewCutaway ? prArt : null;
     for (let i = 0; i < world.count; i++) {
       if (!world.alive[i]) continue;
+      if (shell && world.mat[i] === MAT.PROJ) continue;
       let hot = heatColor(world.temp[i]);
       if (!hot && world.smolder && world.smolder[i] > 0) {
         // Long smolder: the cooled scar flickers back up into the purple/red
@@ -184,23 +241,38 @@ export class Renderer {
     // wheeled cannon at the launcher block (T5.2 art pass, gp4 f1520)
     if (game && !game.preview && game.muzzle && game.aim) this._drawCannon(ctx, game);
 
-    // flight trail — blue-white streak, head-bright, tail-fading (guide §5.8)
+    // flight trail (video reference): thin cream-white wavy line at the shell
+    // base fading to warm orange, with bead-like embers along it (not a wide
+    // blue streak).
     const pr = game && game.projectile;
     if (pr && pr.trail && pr.trail.length > 1 && pr.phase !== 'SPENT' && pr.phase !== 'LODGED') {
       ctx.globalCompositeOperation = 'lighter';
       ctx.lineCap = 'round';
       const n = pr.trail.length;
+      const zs = Math.min(1.8, this.cam.zoom);
       for (let i = 1; i < n; i++) {
         const t = i / n;
-        ctx.strokeStyle = `rgba(191,216,255,${(t * 0.55).toFixed(3)})`;
-        ctx.lineWidth = Math.max(1, t * 3.5 * this.scale);
+        const cr = 255, cg = Math.round(150 + 95 * t), cb = Math.round(70 + 140 * t);
+        ctx.strokeStyle = `rgba(${cr},${cg},${cb},${(0.22 + 0.72 * t).toFixed(3)})`;
+        ctx.lineWidth = Math.max(1, (0.9 + 1.6 * t) * this.scale * zs);
         ctx.beginPath();
         ctx.moveTo(this.sx(pr.trail[i - 1][0]), this.sy(pr.trail[i - 1][1]));
         ctx.lineTo(this.sx(pr.trail[i][0]), this.sy(pr.trail[i][1]));
         ctx.stroke();
       }
+      for (let i = 2; i < n; i += 2) {
+        const t = i / n;
+        ctx.fillStyle = `rgba(255,${Math.round(165 + 80 * t)},${Math.round(85 + 60 * t)},${(0.28 + 0.62 * t).toFixed(3)})`;
+        const r = Math.max(1, (0.55 + 1.0 * t) * this.scale * zs);
+        ctx.beginPath();
+        ctx.arc(this.sx(pr.trail[i][0]), this.sy(pr.trail[i][1]), r, 0, Math.PI * 2);
+        ctx.fill();
+      }
       ctx.globalCompositeOperation = 'source-over';
     }
+
+    // shaded in-flight shell art over the projectile centroid, nose forward
+    if (shell) this._drawShell(ctx, game, shell);
 
     // particles (guide §5.8): spark streaks, fireball, dendritic filaments,
     // embers, smoke blooms, molten rain, wood flames

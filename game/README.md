@@ -115,7 +115,10 @@ zoom, card-open hold, pip tones, carousel NEXT, locked TRY IN RANGE, armory
 tabs, menu XP strip/NEW BEST, store bundle sizes, cap-crush flash, `?shot=N`),
 T9.6 iPhone Safari audit (visualViewport-sized app + canvas, safe-area
 padding, scroll-friendly touch guard, pinch/gesture suppression, sleep/wake
-pause + resync, private-mode storage fallback) — verify.py 16/16 PASS.
+pause + resync, private-mode storage fallback), T9.7 reference-video bullet
+pass (pixel-art shell, orange spark trail, muzzle flash, contact burst,
+follow-cam zoom), 844×390 / 667×375 layout fixes, touch playthrough —
+verify.py 17/17 PASS.
 
 NEXT: enable GitHub Pages (main / root) + on-device iPhone Safari pass; T9.3
-footage image-diff (needs footage); T9.1 dirty-rect rendering.
+footage image-diff; T9.1 dirty-rect rendering.

@@ -274,6 +274,7 @@ export class Game {
     };
     this.renderer.cam.x = 106.5;
     this.renderer.cam.y = 49;
+    this.renderer.cam.zoom = 1;
     this.aim.mode = opts.mode || (scene === 'range' ? 'STRAIGHT' : this.aim.mode);
     if (scene === 'fortress') this.aim.mode = 'STRAIGHT';
     this.buildScene(scene);
@@ -427,8 +428,19 @@ export class Game {
       pixels: ids, phase: 'IN_FLIGHT', swapped: this.previewCutaway, ricCd: 0, contactX: 0, contactY: 0,
       arch, splitDone: false, sabotDone: false, burnT: 0, jetFired: false,
       scabDone: false, consumeAcc: 0, entryCos: 1, fireX: this.muzzle.x,
+      artAngle: a, // shell-art orientation (renderer follows the flight line)
       destroyedTotal: 0, aftermath: 0, _finished: false, _settled: false,
     };
+    // Muzzle flash (video: warm gold burst + flash at the barrel mouth). Uses a
+    // separate PRNG stream so the shot's simulation rolls stay unchanged.
+    {
+      const simRng = this.rng;
+      this.rng = mulberry32((shotSeed ^ 0x9e3779b9) >>> 0);
+      this.particles.push({ type: 'fireball', x: this.muzzle.x + 2.2, y: this.muzzle.y, life: 0.12, maxLife: 0.12, r: 1.2 });
+      this.spawnStarburst(this.muzzle.x + 2.2, this.muzzle.y, 9, '#FFD24A', 130);
+      this.spawnSparks(this.muzzle.x + 2.2, this.muzzle.y, 9, Math.cos(a), Math.sin(a), 150, '#FFD24A');
+      this.rng = simRng;
+    }
     this.shotsFired++;
     this.shotsUsed++;
     this.banner = { text: '', kind: 'ok', visible: false };
@@ -641,6 +653,7 @@ export class Game {
     };
     this.renderer.cam.x = 106.5;
     this.renderer.cam.y = 49;
+    this.renderer.cam.zoom = 1;
     this.buildScene(this.scene);
     this.initialStructureCount = this.structureCount();
     this.recomputeArc();
@@ -669,6 +682,7 @@ export class Game {
     const s = this.projStats();
     const speed = Math.hypot(s.vx, s.vy);
     const dirX = s.vx / (speed || 1), dirY = s.vy / (speed || 1);
+    if (p.phase === 'IN_FLIGHT') p.artAngle = Math.atan2(dirY, dirX); // shell art aligns with flight
 
     // flight trail — continuous blue-white streak behind the slug,
     // ~500 screen px (≈42 world px) of fade (guide §5.8, gp4 f1520)
@@ -679,7 +693,7 @@ export class Game {
       let len = 0;
       for (let i = tl.length - 1; i > 0; i--) {
         len += Math.hypot(tl[i][0] - tl[i - 1][0], tl[i][1] - tl[i - 1][1]);
-        if (len > 42) { tl.splice(0, i); break; }
+        if (len > 26) { tl.splice(0, i); break; } // video: spark chain ~2–3 shell lengths
       }
     }
 
@@ -1064,6 +1078,17 @@ export class Game {
   // HE detonation, HESH scab.
   onContactEntry(p, s, speed, dirX, dirY) {
     const w = this.world;
+    // Rigid-round contact burst (video): white-gold starburst + flash at the
+    // face on first contact. Cosmetic PRNG stream — simulation rolls unchanged.
+    if (!p.impactBurst && speed > 90 && !p.arch.brakeOnContact && !p.arch.heatJet && !p.arch.scab && !p.arch.detonate) {
+      p.impactBurst = true;
+      const simRng = this.rng;
+      this.rng = mulberry32((this.shotSeed ^ 0x2545f491) >>> 0);
+      this.spawnStarburst(s.x, s.y, 16, '#FFE268', 200);
+      this.particles.push({ type: 'fireball', x: s.x, y: s.y, life: 0.16, maxLife: 0.16, r: 1.7 });
+      this.spawnSparks(s.x, s.y, 10, dirX, dirY, speed * 0.45, '#FFD24A');
+      this.rng = simRng;
+    }
     if (p.arch.detonate) { // HIGH EXPLOSIVE — radial blast on first contact (§5.6)
       this.detonate(p, s.x + dirX * 1.5, s.y + dirY * 1.5, BLAST.radius, BLAST.dmg, BLAST.vaporR);
       return;
@@ -1562,18 +1587,32 @@ export class Game {
     if (this.preview) return; // preview camera is fixed (guide §6.1)
     const cam = this.renderer.cam;
     const p = this.projectile;
-    let targetX = 106.5;
+    let targetX = 106.5, targetZ = 1, targetY = 49;
     if (p && p.phase !== 'SPENT' && p.phase !== 'LODGED' && p.phase !== 'DETONATED') {
       const s = this.projStats();
       targetX = Math.max(106.5, Math.min(s.x + 20, 213 - 106.5)); // velocity lead
+      if (p.phase === 'IN_FLIGHT') {
+        // camera pushes in as the round closes on the target (video ~1.9×)
+        const prog = Math.max(0, Math.min(1, (s.x - p.fireX) / 112));
+        targetZ = 1 + 0.9 * prog;
+      } else {
+        targetZ = 1.9; // stay pushed in through contact
+      }
+      // follow the round vertically (bullet ~1/3 from the top, ground + rig in frame)
+      targetY = targetZ > 1.02 ? Math.max(49, Math.min(80, s.y + 8)) : 49;
     } else if (this.camHold > 0) {
       this.camHold -= dt * this.timeScale;
       if (p) {
         const s = this.projStats();
         targetX = Math.max(106.5, Math.min(s.x, 213 - 106.5));
+        targetZ = 1.9;
+        targetY = Math.max(49, Math.min(80, s.y + 8));
       }
     }
     cam.x += (targetX - cam.x) * 0.06; // critically-damped-ish easing
+    cam.y += (targetY - cam.y) * 0.06;
+    cam.zoom += (targetZ - cam.zoom) * (targetZ < cam.zoom ? 0.12 : 0.07);
+    if (Math.abs(targetZ - cam.zoom) < 0.002) cam.zoom = targetZ;
   }
 
   setSlow(on) { this.timeScale = on ? 0.25 : 1; }

@@ -265,8 +265,12 @@ tabs, menu XP strip/NEW BEST, store bundle sizes, cap-crush flash, `?shot=N`) ·
 T9.6 iPhone Safari audit (visualViewport-sized #app + canvas, safe-area
 sandbox/modal padding, touchmove guard allows UI scroll lists, gesture/pinch
 suppression, sleep/wake pause + resync + pagehide save, private-mode
-localStorage fallback, preview renderer dispose, DPR backing-store cap).
-verify.py 16/16 PASS (dev/verify.py + dev/suites_t4_t9.py).
+localStorage fallback, preview renderer dispose, DPR backing-store cap) ·
+T9.7 reference-video bullet pass (ffmpeg-extracted 879 frames; shaded 8×4
+pixel-art shell, orange spark-chain trail, muzzle flash, contact starburst,
+~1.9× follow-cam zoom) + 844×390 / 667×375 layout fixes + real touch
+playthrough (aim, power slider, fire, sandbox paint).
+verify.py 17/17 PASS (dev/verify.py + dev/suites_t4_t9.py).
 
 Key files added: `game/js/game/progress.js`, `campaign.js`, `preview.js`,
 `game/js/ui/screens.js`; `game/js/main.js`, `index.html`, `css/main.css`

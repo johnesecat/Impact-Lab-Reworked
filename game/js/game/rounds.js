@@ -78,7 +78,7 @@ export const ROUNDS = {
     chips: { best: ['Steel'], worst: [] },
     unlock: { cost: 0, needs: null },           // starter round — still an unlock action, nothing pre-owned
     gp: { basePen: 1.0, dmgMul: 1.0, speedMul: 1.0 },  // hand-tuned (verify.py green)
-    inFlight: { body: C.pale, rear: C.orange, desc: 'grey-blue slug, orange rear band' },
+    inFlight: { body: '#77806E', rear: '#E8791E', desc: 'olive-grey pixel shell, bright orange nose band, copper/brass rear ring, dark base (video 16:14)' },
     cutaway: { body: C.orange, nose: C.paleSteel,
       parts: [['nose', C.paleSteel], ['body', C.orange], ['band', C.darkOrange]],
       desc: 'pale grey pointed ogive nose, orange body, darker orange base band (guide §6.4)' },

@@ -278,9 +278,18 @@ Goal: a **1:1 browser replica** of the mobile game captured in the 29 source vid
 - Private mode: `localStorage` get/set are wrapped in try/catch; verified with a throwing `localStorage` getter (Progress runs in memory without errors).
 - Verified by suite T9.6-SAFARI (844×390, DPR 3, mobile + touch emulation, Chromium). Not verified on real iPhone hardware.
 
+### T9.7 Reference-video bullet pass + mobile layout/touch checks — DONE
+- Reference video: extracted `ScreenRecording_11-25-2026 12-38-08_1.mov` (988×2544 portrait, display-rotated to 2544×988, 59.97 fps, 14.66 s) with ffmpeg to 879 full frames at native 60 fps (`-fps_mode passthrough`, ~4 s) and compared the gameplay against it.
+- In-flight projectile: shaded 8×4 world-px pixel-art shell (olive hull, bright orange nose band, copper/brass rear ring, dark flat base, rounded ogive tip, highlight/shadow rows) replaces the flat sim-pixel blocks; AP SOLID SHOT in-flight colours updated to the video (olive-grey + orange band); shell art follows the flight angle; SLOW preview cutaway passes keep per-part pixel rendering.
+- Trail: thin cream-white → warm-orange spark chain with ember beads, 26 world-px max (was a blue-white streak, 42). Muzzle flash (gold starburst + flash + sparks) on fire; rigid-round contact burst (white-gold starburst + flash + sparks) on first contact; cosmetic PRNG stream keeps the simulation rolls unchanged.
+- Camera: pushes in to ~1.9× and follows the round vertically during flight and contact, eases back to 1× when aim returns; reset on scene build/reset.
+- Layout at 844×390 and 667×375 (touch emulation): fixed materials-panel pip overflow (smaller pips/name widths), preview title/plate overlap and FLAT tag/button overlap, cramped round-file stats at ≤760 px, clipped settings modal (compact textarea/buttons + scroll fallback), campaign CH-label overlap, store 4 px overflow (compact cards/chips).
+- Touch playthrough (real CDP touch events): aim drag −0.24 → −0.35 rad (valid), power slider 300 → 352, FIRE tap launches the round (IN_FLIGHT, shell art angle set), sandbox paint drag grows the structure 9 → 40 px.
+- Verified by suite T9.7-MOBILE; verify.py 17/17 PASS.
+
 ### T9.4 Ship — PARTIAL
 - README with controls/modes, static site on GitHub Pages (`main` branch, root), final on-device Safari pass (load time, frame pacing, rotation, sleep/wake resume).
-- Done: root `index.html` redirects to `./game/` (keeps query/hash), `.nojekyll`, root `README.md` with controls/modes/harness; files committed and pushed to `main`; T9.6 Safari audit applied and verified (16 suites).
+- Done: root `index.html` redirects to `./game/` (keeps query/hash), `.nojekyll`, root `README.md` with controls/modes/harness; files committed and pushed to `main`; T9.6 Safari audit and T9.7 bullet/layout/touch pass applied and verified (17 suites).
 - Not done: GitHub Pages must be enabled in repo Settings → Pages (Source: Deploy from a branch, `main` / root) if it is not already on; no real iPhone Safari run (headless Chromium only).
 
 ---

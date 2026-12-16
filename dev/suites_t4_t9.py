@@ -558,3 +558,114 @@ async def t_t96_safari(p):
     await b.close()
     print(("PASS" if ok_all else "FAIL"), "T9.6-SAFARI", json.dumps(out))
     return ok_all
+
+
+async def t_t97_mobile(p):
+    """T9.7 iPhone layouts + touch playthrough.
+    Layout: menu / round file / campaign / hub / store (FEATURED + COLLECTIONS) /
+    settings at 844×390 and 667×375 with touch emulation — no control off-screen,
+    clipped by an overflow-hidden box, or overlapping the preview badges.
+    Touch: real CDP touch drag for aim, power slider, FIRE tap, sandbox paint."""
+    ok_all, out = True, {}
+    LAYOUT = r"""() => {
+      const W = innerWidth, H = innerHeight, issues = [];
+      const root = document.getElementById('screens');
+      const sel = 'button, select, input, textarea, .rf-name, .tag-yellow, .tag-green, .tag-lock, .stat-row, .mats-panel, .mat-row, .mat-bar i, .pv-viewport, .pv-title, .pv-plate, .pv-corner, .pv-buttons, .cutaway-panel, .arm-card, .stage-card, .hub-card, .store-card, .menu-main, .menu-side, .bottom-nav, .ui-topbar, .camp-side, .camp-head, .rf-actions, .rf-carousel, .modal-card, .settings-card, .set-row, .settings-actions, .save-area, .screen-body, .store-grid';
+      for (const el of root.querySelectorAll(sel)) {
+        const cs = getComputedStyle(el);
+        if (cs.display === 'none' || cs.visibility === 'hidden') continue;
+        const r = el.getBoundingClientRect();
+        if (r.width === 0 || r.height === 0) continue;
+        const name = el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') + (typeof el.className === 'string' && el.className ? '.' + el.className.trim().split(/\s+/).join('.') : '');
+        if (r.left < -1 || r.top < -1 || r.right > W + 1 || r.bottom > H + 1) { issues.push(['OUT', name, Math.round(r.left), Math.round(r.top), Math.round(r.right), Math.round(r.bottom)]); continue; }
+        let a = el.parentElement;
+        while (a && a !== document.body && a.id !== 'screens') {
+          const acs = getComputedStyle(a); const ov = acs.overflow + acs.overflowX + acs.overflowY;
+          if (/hidden|clip/.test(ov)) {
+            const ar = a.getBoundingClientRect();
+            if (r.left < ar.left - 1 || r.right > ar.right + 1 || r.top < ar.top - 1 || r.bottom > ar.bottom + 1) { issues.push(['CLIP', name, 'by', (a.className || a.id || a.tagName) + '']); break; }
+          }
+          a = a.parentElement;
+        }
+      }
+      for (const el of root.querySelectorAll('.screen, .modal-card, .rf-right, .rf-left, .menu-body, .hub-cards, .camp-body, .screen-body, .store-grid, .arm-grid, .modal-ov')) {
+        const cs = getComputedStyle(el); if (cs.display === 'none') continue;
+        if (/hidden/.test(cs.overflowY) && el.scrollHeight > el.clientHeight + 2) issues.push(['VSCROLL-HIDDEN', el.className || el.id, el.scrollHeight, el.clientHeight]);
+        if (/hidden/.test(cs.overflowX) && el.scrollWidth > el.clientWidth + 2) issues.push(['HSCROLL-HIDDEN', el.className || el.id, el.scrollWidth, el.clientWidth]);
+      }
+      const tt = root.querySelector('.pv-title'), tp = root.querySelector('.pv-plate');
+      if (tt && tp) { const a = tt.getBoundingClientRect(), b = tp.getBoundingClientRect(); if (a.right > b.left + 1 && a.top < b.bottom && b.top < a.bottom) issues.push(['OVERLAP', 'pv-title/pv-plate', Math.round(a.right), Math.round(b.left)]); }
+      return issues.slice(0, 12);
+    }"""
+    sizes = ((844, 390), (667, 375))
+    for (w, h) in sizes:
+        b = await p.chromium.launch()
+        ctx = await b.new_context(viewport={"width": w, "height": h}, device_scale_factor=2, is_mobile=True, has_touch=True)
+        page = await ctx.new_page(); errs = []
+        page.on("pageerror", lambda e: errs.append(str(e)))
+        page.on("console", lambda m: errs.append(m.text) if m.type == "error" else None)
+        await page.goto(BASE + "?", wait_until="networkidle"); await page.wait_for_timeout(700)
+        res = {}
+        async def chk(name):
+            res[name] = await page.evaluate(LAYOUT)
+            await page.screenshot(path=f"{SHOT}_m{w}_{name}.png")
+        await chk("menu")
+        await page.evaluate("()=>{__ui.roundFileKey='AP_SOLID_SHOT'; __ui.showScreen('roundfile');}"); await page.wait_for_timeout(350); await chk("roundfile")
+        await page.evaluate("()=>__ui.showScreen('campaign')"); await page.wait_for_timeout(250); await chk("campaign")
+        await page.evaluate("()=>__ui.showScreen('hub')"); await page.wait_for_timeout(250); await chk("hub")
+        await page.evaluate("()=>{__ui.showScreen('store'); __ui.storeTab='FEATURED'; __ui.render();}"); await page.wait_for_timeout(250); await chk("store")
+        await page.evaluate("()=>{__ui.storeTab='COLLECTIONS'; __ui.render();}"); await page.wait_for_timeout(200); await chk("collections")
+        await page.goto(BASE + "?scene=range&power=300", wait_until="networkidle"); await page.wait_for_timeout(700)
+        await page.touchscreen.tap(400, 40)  # harmless tap to ensure touch pipeline is live
+        await page.evaluate("()=>{document.getElementById('menu-btn').click();}"); await page.wait_for_timeout(150)
+        await page.evaluate("()=>{document.getElementById('menu-settings').click();}"); await page.wait_for_timeout(250); await chk("settings")
+        bad = {k: v for k, v in res.items() if v}
+        ok_l = not bad and not errs
+        out[f"{w}x{h}"] = {"screens": len(res), "bad": bad, "errs": errs}
+        ok_all &= ok_l
+        await b.close()
+
+    # ---- touch playthrough (real CDP touch events) ----
+    async def drag(cdp, p0, p1, steps=10):
+        await cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": p0[0], "y": p0[1], "id": 1}]})
+        for i in range(1, steps + 1):
+            t = i / steps
+            await cdp.send("Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": [{"x": p0[0] + (p1[0] - p0[0]) * t, "y": p0[1] + (p1[1] - p0[1]) * t, "id": 1}]})
+            await asyncio.sleep(0.02)
+        await cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+
+    b = await p.chromium.launch()
+    ctx = await b.new_context(viewport={"width": 844, "height": 390}, device_scale_factor=2, is_mobile=True, has_touch=True)
+    page = await ctx.new_page(); errs = []
+    page.on("pageerror", lambda e: errs.append(str(e)))
+    page.on("console", lambda m: errs.append(m.text) if m.type == "error" else None)
+    cdp = await ctx.new_cdp_session(page)
+    await page.goto(BASE + "?scene=range&power=300", wait_until="networkidle"); await page.wait_for_timeout(900)
+    a0 = await page.evaluate("()=>({ang:__game.aim.angle, valid:__game.aim.valid})")
+    await drag(cdp, (450, 220), (500, 140))
+    await page.wait_for_timeout(120)
+    a1 = await page.evaluate("()=>({ang:__game.aim.angle, valid:__game.aim.valid})")
+    ok_aim = abs(a1["ang"] - a0["ang"]) > 0.04 and a1["valid"] is True
+    box = await page.locator("#power").bounding_box()
+    p0 = await page.evaluate("()=>__game.power")
+    await drag(cdp, (box["x"] + box["width"] * 0.35, box["y"] + box["height"] / 2), (box["x"] + box["width"] * 0.8, box["y"] + box["height"] / 2), steps=10)
+    await page.wait_for_timeout(120)
+    p1 = await page.evaluate("()=>__game.power")
+    ok_pow = abs(p1 - p0) >= 10
+    fb = await page.locator("#fire-btn").bounding_box()
+    await page.touchscreen.tap(fb["x"] + fb["width"] / 2, fb["y"] + fb["height"] / 2)
+    await page.wait_for_timeout(150)
+    fired = await page.evaluate("()=>({shots:__game.shotsFired, proj:!!__game.projectile, phase:__game.projectile&&__game.projectile.phase, zoom:__game.renderer.cam.zoom, art:!!(__game.projectile&&typeof __game.projectile.artAngle==='number')})")
+    ok_fire = fired["shots"] == 1 and fired["proj"] is True and fired["art"] is True
+    await page.goto(BASE + "?scene=sandbox", wait_until="networkidle"); await page.wait_for_timeout(900)
+    s0 = await page.evaluate("()=>__game.structureCount()")
+    await drag(cdp, (420, 150), (540, 210), steps=14)
+    await page.wait_for_timeout(120)
+    s1 = await page.evaluate("()=>__game.structureCount()")
+    ok_paint = s1 - s0 >= 10
+    await page.screenshot(path=f"{SHOT}_touch_sandbox.png")
+    out["TOUCH"] = {"aim": [round(a0["ang"], 3), round(a1["ang"], 3), ok_aim], "power": [p0, p1, ok_pow], "fire": fired, "paint": [s0, s1, ok_paint], "errs": errs}
+    ok_all &= ok_aim and ok_pow and ok_fire and ok_paint and not errs
+    await b.close()
+    print(("PASS" if ok_all else "FAIL"), "T9.7-MOBILE", json.dumps(out))
+    return ok_all

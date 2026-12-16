@@ -524,12 +524,12 @@ html, body {
 .pv-btn.slow-on { color: var(--yellow); border-color: var(--yellow); }
 .pv-btn.cut-on { color: #57C8E8; border-color: #57C8E8; }
 .pv-btn.slow-focus { border-color: #57C8E8; box-shadow: 0 0 0 2px rgba(87, 200, 232, 0.45); }
-.mats-panel { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; padding: 7px 10px; }
-.mat-row { display: flex; align-items: center; gap: 4px; font-weight: 700; font-size: 9.5px; letter-spacing: 0.03em; text-transform: uppercase; }
-.mat-row .mname { width: 96px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mats-panel { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; padding: 7px 10px; overflow: hidden; }
+.mat-row { display: flex; align-items: center; gap: 4px; font-weight: 700; font-size: 9.5px; letter-spacing: 0.03em; text-transform: uppercase; min-width: 0; }
+.mat-row .mname { width: 88px; flex: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mat-swatch { width: 9px; height: 9px; border-radius: 2px; flex: none; }
-.mat-bar { display: flex; gap: 2px; }
-.mat-bar i { width: 11px; height: 8px; background: #23282E; border-radius: 1px; }
+.mat-bar { display: flex; gap: 1px; }
+.mat-bar i { width: 8px; height: 8px; background: #23282E; border-radius: 1px; }
 .mat-bar i.on.green { background: var(--green); }
 .mat-bar i.on.yellow { background: var(--yellow); }
 .mat-bar i.on.grey { background: #9AA3AD; }
@@ -761,6 +761,47 @@ html, body {
   .rating-stars { font-size: 32px; }
   .rating-sub { font-size: 11px; }
   .rating-coins { font-size: 14px; }
+  .stage-corner { display: none; }
+  .screen-body { padding: 4px 12px 6px; gap: 6px; }
+  .store-chips { gap: 4px; }
+  .store-chip { padding: 4px 8px; font-size: 10px; }
+  .store-tab { padding: 5px 10px; font-size: 12px; }
+  .store-grid { gap: 6px; }
+  .store-card { padding: 7px 8px; min-height: 0; gap: 2px; }
+  .store-card .sc-title { font-size: 12.5px; }
+  .store-card .sc-line { font-size: 10px; }
+  .store-card .sc-price { font-size: 12px; }
+  .store-card button { margin-top: 3px; min-height: 30px !important; padding: 4px 8px; font-size: 11px; }
+  .settings-card { padding: 8px 10px; gap: 4px; overflow-y: auto; touch-action: pan-y; }
+  .settings-card .modal-title { font-size: 15px; }
+  .set-row { padding: 4px 8px; font-size: 11px; }
+  .set-row input[type='checkbox'] { width: 18px; height: 18px; }
+  .save-area { height: 50px; font-size: 9px; padding: 4px 6px; }
+  .settings-actions { gap: 6px; }
+  .settings-actions button { min-height: 32px; padding: 5px 10px; font-size: 11.5px; }
+}
+
+/* narrow landscape phones (667×375): round-file + preview density */
+@media (max-width: 760px) {
+  .mats-panel { gap: 3px 8px; padding: 6px 8px; }
+  .mat-row { font-size: 8px; gap: 3px; }
+  .mat-row .mname { width: 62px; }
+  .mat-bar { gap: 1px; }
+  .mat-bar i { width: 6px; height: 7px; }
+  .mat-swatch { width: 7px; height: 7px; }
+  .pv-title { font-size: 8.5px; letter-spacing: 0.04em; gap: 4px; top: 5px; left: 6px; }
+  .pv-title i { width: 2px; height: 10px; }
+  .pv-plate { font-size: 8px; padding: 2px 4px; letter-spacing: 0.02em; top: 5px; right: 6px; }
+  .pv-corner { bottom: auto; top: 24px; left: 6px; font-size: 9px; padding: 1px 5px; }
+  .pv-buttons { left: 6px; right: 6px; bottom: 4px; gap: 4px; }
+  .pv-btn { font-size: 8px; padding: 3px 5px; letter-spacing: 0.03em; }
+  .rf-carousel { gap: 4px; }
+  .car-chev { width: 26px; height: 30px; font-size: 14px; }
+  .car-slot { font-size: 8.5px; padding: 4px 3px; }
+  .stat-label { width: 92px; font-size: 10px; }
+  .stat-rating { width: 58px; font-size: 9px; }
+  .best-chip { font-size: 9px; padding: 1px 6px; }
+  .cut-swatches i { width: 22px; height: 10px; }
 }
 
 /* toast */
