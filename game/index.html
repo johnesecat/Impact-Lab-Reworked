@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <!-- iPhone Safari / GitHub Pages shell -->
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="theme-color" content="#0E1420">
+  <meta name="format-detection" content="telephone=no">
+  <title>Impact Lab: Extreme Physics</title>
+  <link rel="stylesheet" href="./css/main.css">
+</head>
+<body>
+  <div id="app">
+    <canvas id="game"></canvas>
+
+    <!-- HUD (game UI only — platform/Roblox overlay icons are intentionally absent) -->
+    <div id="hud">
+      <div id="top-bar">
+        <div id="round-chip" class="panel" role="button" tabindex="0" title="Open armory">AP SOLID SHOT</div>
+        <div id="top-right">
+          <button id="slow-btn" class="panel btn" type="button">SLOW 0.25x</button>
+          <button id="reset-btn" class="panel btn" type="button">RESET</button>
+          <button id="menu-btn" class="panel btn" type="button">MENU</button>
+        </div>
+      </div>
+      <div id="banner" class="panel hidden">Unlimited shots - Core OK</div>
+      <div id="warn-chip" class="hidden">NEEDS MORE POWER 420</div>
+
+      <!-- Aim bar (gp4): [round chip | MODE | POWER | FIRE/Ready] -->
+      <div id="bottom-bar">
+        <button id="mode-btn" class="panel btn" type="button">MODE: STRAIGHT</button>
+        <div id="power-wrap" class="panel">
+          <span class="hud-label">POWER</span>
+          <input id="power" type="range" min="0" max="420" step="1" value="300" aria-label="Power">
+          <span id="power-val" class="hud-value">300</span>
+          <span class="hud-label dim">MAX 420</span>
+        </div>
+        <button id="fire-btn" class="btn-yellow" type="button">FIRE</button>
+      </div>
+
+      <!-- In-flight bar (T5.3, gp2 f192/f2050, gp4 f150): Pause / Finish (yellow) / Skip / … -->
+      <div id="inflight-bar" class="hidden">
+        <button id="if-pause" class="panel btn" type="button">Pause</button>
+        <button id="if-finish" class="btn-finish" type="button">Finish</button>
+        <div class="if-skip-wrap">
+          <button id="if-skip" class="panel btn" type="button">Skip</button>
+          <div id="if-progress"><div id="if-progress-fill"></div></div>
+        </div>
+        <div id="if-more" class="panel if-more">…</div>
+      </div>
+
+      <!-- Sandbox bar (T8.4): material placement + global timescale -->
+      <div id="sandbox-bar" class="hidden">
+        <div id="sb-mats" class="panel">
+          <button class="sb-mat active" data-mat="0" type="button" title="Steel">STEEL</button>
+          <button class="sb-mat" data-mat="2" type="button" title="Concrete">CONCRETE</button>
+          <button class="sb-mat" data-mat="7" type="button" title="Brick">BRICK</button>
+          <button class="sb-mat" data-mat="1" type="button" title="Wood">WOOD</button>
+        </div>
+        <button id="sb-build" class="panel btn" type="button">BUILD: ON</button>
+        <div id="sb-time-wrap" class="panel">
+          <span class="hud-label">SPEED</span>
+          <input id="sb-time" type="range" min="0.25" max="1" step="0.05" value="1" aria-label="Timescale">
+          <span id="sb-time-val" class="hud-value">1.00x</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- pause modal (gp2 f753): title + Resume (orange) / list -->
+    <div id="menu-overlay" class="hidden">
+      <div id="menu-card" class="panel">
+        <button id="menu-close" class="menu-x" type="button" aria-label="Close">✕</button>
+        <div id="menu-title">MATERIAL RANGE</div>
+        <button id="menu-resume" class="btn-orange" type="button">RESUME</button>
+        <button id="menu-view" class="btn menu-item" type="button">VIEW &amp; PLAYBACK</button>
+        <button id="menu-armory" class="btn menu-item" type="button">ARMORY</button>
+        <button id="menu-settings" class="btn menu-item" type="button">SETTINGS</button>
+        <button id="menu-retry" class="btn menu-item" type="button">RETRY THIS SCENE</button>
+        <button id="menu-exit" class="btn menu-item" type="button">EXIT TO MENU</button>
+      </div>
+    </div>
+
+    <!-- UI screens / modals (menus, armory, round file, campaign, hub, playback…): built by ui/screens.js -->
+    <div id="screens"></div>
+    <div id="toast" class="hidden"></div>
+
+    <div id="rotate-overlay">
+      <div class="rotate-card">
+        <div class="rotate-icon">⟳</div>
+        <div>ROTATE DEVICE</div>
+        <div class="dim">Impact Lab is played in landscape</div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>
