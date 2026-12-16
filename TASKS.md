@@ -287,9 +287,18 @@ Goal: a **1:1 browser replica** of the mobile game captured in the 29 source vid
 - Touch playthrough (real CDP touch events): aim drag −0.24 → −0.35 rad (valid), power slider 300 → 352, FIRE tap launches the round (IN_FLIGHT, shell art angle set), sandbox paint drag grows the structure 9 → 40 px.
 - Verified by suite T9.7-MOBILE; verify.py 17/17 PASS.
 
+### T9.8 Reference-matched impact/aftermath FX + family shell art — DONE
+- Measured the reference clip impact/aftermath (frames 356–755) against our `?scene=range` AP shot: the reference burst is a white flash ball + backward light cone, then a sustained white-gold ball with ~80 radial streaks for ~0.7 s, a backward fire jet + orange fireball cluster, chunky square embers, orange-lit smoke drifting left, grey-lavender smoke rising above the hole, and fading hole flames/smoke for ~2–3 s.
+- `impactFx()` in game.js now drives that sequence on a cosmetic PRNG stream (simulation rolls unchanged): flash ball + two light cones, 7 delayed white-gold core pulses, 56-streak starburst + 24 inner rays + 30 back-blast streaks, 13 fireblobs (tight cluster + backward jet), 54 square `mote` embers with floor bounce, 16 orange-lit + 14 grey smoke puffs, and a `holeFire` emitter (flames to 1.7 s, smoke to 3.4 s, embers to 1.2 s).
+- Renderer: cached soft radial sprites for smoke (`_radial`), additive fire sprite by age (`_fireSprite`), soft fireball/flash, new `fireblob` / `mote` / `blastflash` draw branches; spark streaks scale with zoom; spark colours white/gold/orange.
+- Camera: zoomed view now frames the hole near the video position instead of hugging the right side.
+- Other round families: `_drawShell` now has per-family silhouettes — AP SOLID SHOT keeps the video shell; other SOLID/HE/HYBRID/HESH shells use their own hull + accent colours (thicker rear band on APCs, blunt nose on HESH/HE, 5-row shells for 3-row rounds); SOFT rounds get a copper-tan round-nose bullet with banded rear; HEAT rounds get a long needle dart with flared tail + tail-motor glow; APDS/FINNED DART get a needle + orange sabot blocks (+ tail fins); WEDGE gets a pointed nose; DRILLHEAD gets screw-thread grooves. 14 sample shells checked visually.
+- Fixed 3-row rounds (ANVIL, QUAKE, FOUNDATION_BREAKER) lodging/detonating at the muzzle: they now spawn 1 px higher and fly.
+- Verified by suite T9.8-IMPACT; verify.py 18/18 PASS.
+
 ### T9.4 Ship — PARTIAL
 - README with controls/modes, static site on GitHub Pages (`main` branch, root), final on-device Safari pass (load time, frame pacing, rotation, sleep/wake resume).
-- Done: root `index.html` redirects to `./game/` (keeps query/hash), `.nojekyll`, root `README.md` with controls/modes/harness; files committed and pushed to `main`; T9.6 Safari audit and T9.7 bullet/layout/touch pass applied and verified (17 suites).
+- Done: root `index.html` redirects to `./game/` (keeps query/hash), `.nojekyll`, root `README.md` with controls/modes/harness; files committed and pushed to `main`; T9.6 Safari audit, T9.7 bullet/layout/touch pass and T9.8 impact/aftermath FX + family shells applied and verified (18 suites).
 - Not done: GitHub Pages must be enabled in repo Settings → Pages (Source: Deploy from a branch, `main` / root) if it is not already on; no real iPhone Safari run (headless Chromium only).
 
 ---

@@ -270,7 +270,12 @@ T9.7 reference-video bullet pass (ffmpeg-extracted 879 frames; shaded 8×4
 pixel-art shell, orange spark-chain trail, muzzle flash, contact starburst,
 ~1.9× follow-cam zoom) + 844×390 / 667×375 layout fixes + real touch
 playthrough (aim, power slider, fire, sandbox paint).
-verify.py 17/17 PASS (dev/verify.py + dev/suites_t4_t9.py).
+T9.8 reference-matched impact/aftermath FX (flash cone, 7 white-gold core
+pulses, 56-streak starburst, fire jet + fireblob cluster, 54 square embers,
+lit + grey soft smoke, lingering hole flames/smoke) and per-family shell art
+(AP, SOLID/HE/HYBRID/HESH, SOFT round-nose, HEAT dart, sabot/finned, wedge,
+drill); 3-row rounds (ANVIL/QUAKE/FOUNDATION_BREAKER) now clear the muzzle.
+verify.py 18/18 PASS (dev/verify.py + dev/suites_t4_t9.py).
 
 Key files added: `game/js/game/progress.js`, `campaign.js`, `preview.js`,
 `game/js/ui/screens.js`; `game/js/main.js`, `index.html`, `css/main.css`

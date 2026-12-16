@@ -126,10 +126,44 @@ export class Renderer {
     return '#' + h(r) + h(g) + h(b);
   }
 
-  // In-flight projectile art (video reference: 8×4 world-px pixel shell with
-  // vertical shading, olive hull, bright orange nose band, copper rear ring,
-  // dark flat base, rounded ogive tip). Drawn aligned with the flight angle
-  // and sized in world pixels so it scales with the camera zoom.
+  // Soft FX sprite cache: radial-gradient 64×64 canvases (smoke puffs, additive
+  // fire blobs/flashes) keyed by colour + alpha profile.
+  _rgba(hex, a) {
+    const n = parseInt(hex.slice(1), 16);
+    return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
+  }
+  _radial(key, hex, aIn, aMid, coreHex) {
+    if (!this._sprites) this._sprites = new Map();
+    let c = this._sprites.get(key);
+    if (!c) {
+      c = document.createElement('canvas'); c.width = c.height = 64;
+      const g = c.getContext('2d');
+      const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+      gr.addColorStop(0, this._rgba(coreHex || hex, aIn));
+      gr.addColorStop(0.45, this._rgba(hex, aMid));
+      gr.addColorStop(1, this._rgba(hex, 0));
+      g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+      this._sprites.set(key, c);
+    }
+    return c;
+  }
+  // Additive fire sprite by particle age: white-gold → orange → red
+  _fireSprite(a) {
+    return a > 0.6 ? this._radial('fbHot', '#FFC24A', 1.0, 0.68, '#FFFFFF')
+      : a > 0.3 ? this._radial('fbMid', '#FF7A1A', 0.88, 0.52, '#FFD24A')
+      : this._radial('fbLow', '#C8382E', 0.72, 0.42, '#FF8A2E');
+  }
+
+  // In-flight projectile art, one silhouette per round family:
+  //  - AP SOLID SHOT: video reference 8×4 shell (olive hull, bright orange nose
+  //    band, copper/brass rear ring, dark base, rounded ogive tip)
+  //  - other chunky shells (SOLID / HESH / HE / HYBRID / ANVIL): same recipe in
+  //    the round's own hull + accent colours (thicker rear band on APCs, blunt
+  //    nose on HESH/HE)
+  //  - SOFT SHOT bullets: thick copper-tan round-nose slug with banded rear
+  //  - HEAT darts: long thin pale needle, flared tail block, tail-motor glow
+  //  - APDS / FINNED DART: long needle + orange rear sabot blocks (+ tail fins)
+  // Drawn aligned with the flight angle, sized in world pixels (scales with zoom).
   _drawShell(ctx, game, pr) {
     const r = game.round;
     const s = game.projStats();
@@ -137,34 +171,126 @@ export class Renderer {
     const ang = pr.artAngle ?? (game.aim.angle || 0);
     const hull = (r.inFlight && r.inFlight.body) || '#77806E';
     const accent = (r.inFlight && r.inFlight.rear) || '#E8791E';
-    const rows = 4, cols = 8;
-    // column palettes: [top highlight, upper, lower, shadow]
+    const fam = r.family || 'SOLID CORE';
+    const arch = r.archetype || 'ap';
+    const rows4 = 4, cols8 = 8;
+    // column palettes: [top highlight, upper, lower, shadow] (video AP shell)
     const hullRow = [this._shade(hull, 0.34), hull, this._shade(hull, -0.14), this._shade(hull, -0.40)];
-    const colPal = [
-      [this._shade(hull, -0.24), this._shade(hull, -0.40), this._shade(hull, -0.50), this._shade(hull, -0.62)], // base
-      hullRow,
-      ['#D8B46A', '#B57B3E', '#8A5A2C', '#5A3B1C'], // copper / brass rear ring
-      hullRow,
-      hullRow,
-      [this._shade(accent, 0.26), accent, this._shade(accent, -0.12), this._shade(accent, -0.34)], // orange band
-      [this._shade(hull, 0.44), this._shade(hull, 0.14), this._shade(hull, -0.10), this._shade(hull, -0.34)], // nose
-      [this._shade(hull, 0.60), this._shade(hull, 0.56), this._shade(hull, 0.06), this._shade(hull, -0.22)], // tip
-    ];
     ctx.save();
     ctx.translate(this.sx(s.x), this.sy(s.y));
     ctx.rotate(ang);
-    for (let c = 0; c < cols; c++) {
-      const x = (c - cols / 2) * u;
-      for (let rr = 0; rr < rows; rr++) {
-        // rounded ogive tip: col 7 only on the middle two rows
-        if (c === cols - 1 && (rr === 0 || rr === rows - 1)) continue;
-        ctx.fillStyle = colPal[c][rr];
-        ctx.fillRect(x, (rr - rows / 2) * u, u + 0.5, u + 0.5);
+    const paint = (x, y, w, h, col) => { ctx.fillStyle = col; ctx.fillRect(x, y, w + 0.5, h + 0.5); };
+    // vertical shade ramp across n rows: top highlight → bottom shadow
+    const ramp = (hex, n) => {
+      const out = [];
+      for (let i = 0; i < n; i++) out.push(this._shade(hex, 0.32 - (n === 1 ? 0.2 : (i / (n - 1)) * 0.74)));
+      return out;
+    };
+
+    if (arch === 'heat') {
+      // HEAT shaped-charge dart: long pale needle + orange/grey tail block + fins
+      const cols = 11, rows = 2;
+      const shaft = ramp(hull, rows), rear = ramp(accent, rows);
+      paint((-cols / 2 - 0.15) * u, (-rows / 2 - 0.9) * u, 1.0 * u, 0.9 * u, rear[1]);
+      paint((-cols / 2 - 0.15) * u, (rows / 2) * u, 1.0 * u, 0.9 * u, rear[0]);
+      for (let c = 0; c < cols; c++) for (let rr = 0; rr < rows; rr++) {
+        if (c === cols - 1 && rr === 0) continue; // needle point
+        paint((c - cols / 2) * u, (rr - rows / 2) * u, u, u, c <= 1 ? rear[rr] : shaft[rr]);
       }
+      // faint orange tail-motor glow behind the dart
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 0.7;
+      const gs = 2.6 * u;
+      ctx.drawImage(this._radial('tailGlow', '#FF7A1A', 0.95, 0.5, '#FFD24A'),
+        (-cols / 2 - 0.4) * u - gs / 2, -gs / 2, gs, gs);
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.restore(); return;
     }
-    // soft specular glint on the upper nose
-    ctx.fillStyle = this._shade(hull, 0.6);
-    ctx.fillRect((cols / 2 - 1.6) * u, (-rows / 2 + 0.9) * u, u * 0.42, u * 0.28);
+    if (arch === 'sabot') {
+      // APDS sabot / FINNED DART: long needle + orange rear sabot blocks
+      const cols = 10, rows = 2;
+      const shaft = ramp(hull, rows), rear = ramp(accent, rows);
+      if (/FINNED/i.test(r.name || '')) { // tail fins (visible late approach)
+        paint((-cols / 2 - 1.3) * u, (-rows / 2 - 1.0) * u, 1.6 * u, 1.0 * u, shaft[0]);
+        paint((-cols / 2 - 1.3) * u, (rows / 2) * u, 1.6 * u, 1.0 * u, shaft[1]);
+      }
+      for (let c = 0; c < 2; c++) for (let rr = -1; rr < 2; rr++) { // proud sabot blocks (3 rows, symmetric)
+        paint((c - cols / 2) * u, (rr - 0.5) * u, u, u, rear[rr < 0 ? 0 : 1]);
+      }
+      for (let c = 2; c < cols; c++) for (let rr = 0; rr < rows; rr++) {
+        if (c === cols - 1 && rr === 0) continue; // needle point
+        paint((c - cols / 2) * u, (rr - rows / 2) * u, u, u, shaft[rr]);
+      }
+      ctx.restore(); return;
+    }
+    if (fam === 'SOFT SHOT' && arch !== 'anvil') {
+      // Soft round-nose slug: thick copper-tan bullet, dome nose, banded rear
+      const cols = 7, rows = rows4;
+      const hullR = ramp(hull, rows), accR = ramp(accent, rows);
+      const base = [-0.30, -0.44, -0.54, -0.64].map((f) => this._shade(hull, f));
+      for (let c = 0; c < cols; c++) for (let rr = 0; rr < rows; rr++) {
+        if (c === cols - 1 && (rr === 0 || rr === rows - 1)) continue; // dome corners
+        let col;
+        if (c === 0) col = base[rr];
+        else if (c === 1 || c === cols - 3) col = accR[rr]; // banded rear + cross band
+        else if (c === cols - 1) col = this._shade(hull, rr === 1 ? 0.5 : 0.38); // lit dome face
+        else col = hullR[rr];
+        paint((c - cols / 2) * u, (rr - rows / 2) * u, u, u, col);
+      }
+      paint((cols / 2 - 2.2) * u, (-rows / 2 + 0.9) * u, u * 0.5, u * 0.3, this._shade(hull, 0.65));
+      ctx.restore(); return;
+    }
+    if (arch === 'ap' && r.name === 'AP SOLID SHOT') {
+      const colPal = [
+        [this._shade(hull, -0.24), this._shade(hull, -0.40), this._shade(hull, -0.50), this._shade(hull, -0.62)], // base
+        hullRow,
+        ['#D8B46A', '#B57B3E', '#8A5A2C', '#5A3B1C'], // copper / brass rear ring
+        hullRow,
+        hullRow,
+        [this._shade(accent, 0.26), accent, this._shade(accent, -0.12), this._shade(accent, -0.34)], // orange band
+        [this._shade(hull, 0.44), this._shade(hull, 0.14), this._shade(hull, -0.10), this._shade(hull, -0.34)], // nose
+        [this._shade(hull, 0.60), this._shade(hull, 0.56), this._shade(hull, 0.06), this._shade(hull, -0.22)], // tip
+      ];
+      for (let c = 0; c < cols8; c++) {
+        const x = (c - cols8 / 2) * u;
+        for (let rr = 0; rr < rows4; rr++) {
+          if (c === cols8 - 1 && (rr === 0 || rr === rows4 - 1)) continue; // rounded ogive tip
+          ctx.fillStyle = colPal[c][rr];
+          ctx.fillRect(x, (rr - rows4 / 2) * u, u + 0.5, u + 0.5);
+        }
+      }
+      ctx.fillStyle = this._shade(hull, 0.6);
+      ctx.fillRect((cols8 / 2 - 1.6) * u, (-rows4 / 2 + 0.9) * u, u * 0.42, u * 0.28);
+      ctx.restore(); return;
+    }
+    // Chunky shells in the round's own colours (SOLID / HESH / HE / HYBRID / ANVIL)
+    const cols = Math.max(8, Math.min(10, r.cols + 4));
+    const rows = r.rows >= 3 ? 5 : rows4;
+    const hullR = ramp(hull, rows), accR = ramp(accent, rows);
+    const baseR = ramp(this._shade(hull, -0.25), rows);
+    const noseR = ramp(this._shade(hull, 0.14), rows);
+    const isHE = fam === 'HIGH EXPLOSIVE' || fam === 'HYBRID';
+    const isBlunt = fam === 'HESH' || arch === 'hesh' || arch === 'he' || arch === 'anvil';
+    for (let c = 0; c < cols; c++) for (let rr = 0; rr < rows; rr++) {
+      if (c === cols - 1 && (rr === 0 || rr === rows - 1)) continue; // rounded tip
+      if (isBlunt && c === cols - 2 && (rr === 0 || rr === rows - 1)) continue; // blunt nose
+      if (arch === 'wedge' && c === cols - 2 && (rr === 0 || rr === rows - 1)) continue; // pointed wedge nose
+      let pal = hullR;
+      if (c === 0) pal = baseR;
+      else if (fam === 'SOLID CORE') {
+        if (c === 1 || (r.name.startsWith('APC') && c === 2)) pal = accR; // rear band (thicker on APC)
+        else if (c === cols - 3) pal = accR; // bright nose band
+        else if (c >= cols - 2) pal = noseR;
+      } else if (isHE) {
+        if (c === cols - 2) pal = accR; // orange band near nose
+      } else { // HESH / ANVIL: copper body, dark rear band, cross band
+        if (c === 1 || c === cols - 3) pal = accR;
+        else if (c >= cols - 2) pal = noseR;
+      }
+      if (arch === 'drill' && c >= 2 && c <= cols - 3 && c % 2 === 0) pal = ramp(this._shade(hull, -0.28), rows); // screw threads
+      paint((c - cols / 2) * u, (rr - rows / 2) * u, u, u, pal[rr]);
+    }
+    paint((cols / 2 - 2.6) * u, (-rows / 2 + 0.9) * u, u * 0.42, u * 0.28, this._shade(hull, 0.6));
     ctx.restore();
   }
 
@@ -278,18 +404,50 @@ export class Renderer {
     // embers, smoke blooms, molten rain, wood flames
     for (const p of particles) {
       const a = p.life / p.maxLife;
-      if (a <= 0) continue;
+      if (a <= 0 || p.delay > 0) continue; // staged FX waits its turn
       if (p.type === 'ember') {
         ctx.fillStyle = heatColor(p.temp) || '#3E4C8F';
         ctx.globalAlpha = Math.min(1, a * 1.6);
         const r = Math.max(1.2, 2.2 * a) * this.scale;
         ctx.fillRect(this.sx(p.x) - r / 2, this.sy(p.y) - r / 2, r, r);
       } else if (p.type === 'smoke') {
-        // dark HE smoke vs pale rubble/wood dust (p.color set for dust)
-        ctx.globalAlpha = a * (p.color ? 0.4 : 0.32);
-        ctx.fillStyle = p.color || '#14161C';
-        const r = p.r * PX * 0.5 * this.cam.zoom * this.scale;
-        ctx.beginPath(); ctx.arc(this.sx(p.x), this.sy(p.y), r, 0, Math.PI * 2); ctx.fill();
+        // soft radial puff: dark/grey blooms, pale dust, warm fire-lit smoke
+        const col = p.color || '#14161C';
+        const spr = this._radial('sm' + col, col, 0.9, 0.5);
+        const r = p.r * PX * this.cam.zoom * this.scale * 1.35;
+        ctx.globalAlpha = Math.min(1, a * 2.2) * (p.lit ? 0.34 : 0.46);
+        ctx.drawImage(spr, this.sx(p.x) - r, this.sy(p.y) - r, r * 2, r * 2);
+      } else if (p.type === 'fireblob') {
+        // soft additive fire cloud: white-gold when young → orange → red
+        const spr = this._fireSprite(a);
+        const r = p.r * PX * this.cam.zoom * this.scale * 1.55;
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = Math.min(1, a * 1.9);
+        ctx.drawImage(spr, this.sx(p.x) - r, this.sy(p.y) - r, r * 2, r * 2);
+        ctx.globalCompositeOperation = 'source-over';
+      } else if (p.type === 'mote') {
+        // chunky square ember chunk (video aftermath: orange/gold pixel chunks)
+        ctx.globalAlpha = Math.min(1, a * 2.5);
+        ctx.fillStyle = a > 0.6 ? '#FFE268' : a > 0.35 ? '#FFB020' : a > 0.18 ? '#F26A1E' : '#B23A22';
+        const r = Math.max(1.5, p.size * (0.65 + 0.35 * a)) * this.scale;
+        ctx.fillRect(this.sx(p.x) - r / 2, this.sy(p.y) - r / 2, r, r);
+      } else if (p.type === 'blastflash') {
+        // additive backward light cone (impact flash wedge)
+        const x0 = this.sx(p.x), y0 = this.sy(p.y);
+        const L = p.len * PX * this.cam.zoom * this.scale;
+        const g = ctx.createLinearGradient(x0, y0, x0 + Math.cos(p.ang) * L, y0 + Math.sin(p.ang) * L);
+        g.addColorStop(0, 'rgba(255,250,225,0.95)');
+        g.addColorStop(0.45, 'rgba(255,214,110,0.55)');
+        g.addColorStop(1, 'rgba(255,170,60,0)');
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = a * 0.9;
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.moveTo(x0, y0);
+        ctx.lineTo(x0 + Math.cos(p.ang - p.half) * L, y0 + Math.sin(p.ang - p.half) * L);
+        ctx.lineTo(x0 + Math.cos(p.ang + p.half) * L, y0 + Math.sin(p.ang + p.half) * L);
+        ctx.closePath(); ctx.fill();
+        ctx.globalCompositeOperation = 'source-over';
       } else if (p.type === 'molten') {
         ctx.strokeStyle = a > 0.5 ? '#F2A41C' : '#E05E24';
         ctx.globalAlpha = Math.min(1, a * 1.5);
@@ -318,13 +476,12 @@ export class Renderer {
         ctx.fillRect(-r / 2, -r / 2, r, r * 0.7);
         ctx.restore();
       } else if (p.type === 'fireball') {
-        // additive white→yellow→orange expanding sphere (~0.3 s)
-        const r = p.r * PX * this.cam.zoom * this.scale;
-        const x0 = this.sx(p.x), y0 = this.sy(p.y);
+        // additive soft white→gold→orange→red expanding flash ball
+        const spr = this._fireSprite(a);
+        const r = p.r * PX * this.cam.zoom * this.scale * 1.9;
         ctx.globalCompositeOperation = 'lighter';
-        ctx.globalAlpha = a;
-        ctx.fillStyle = a > 0.6 ? '#FFFFFF' : a > 0.3 ? '#F2A41C' : '#C23A4E';
-        ctx.beginPath(); ctx.arc(x0, y0, r, 0, Math.PI * 2); ctx.fill();
+        ctx.globalAlpha = Math.min(1, a * 1.5);
+        ctx.drawImage(spr, this.sx(p.x) - r, this.sy(p.y) - r, r * 2, r * 2);
         ctx.globalCompositeOperation = 'source-over';
       } else if (p.type === 'filament') {
         ctx.strokeStyle = '#FFFFFF';
@@ -335,13 +492,15 @@ export class Renderer {
         for (let i = 1; i < p.pts.length; i++) ctx.lineTo(this.sx(p.pts[i][0]), this.sy(p.pts[i][1]));
         ctx.stroke();
       } else {
+        // spark streak: length follows world velocity (scales with zoom)
         ctx.strokeStyle = p.color;
-        ctx.globalAlpha = Math.min(1, a * 1.5);
-        ctx.lineWidth = Math.max(1, p.size * a * this.scale);
+        ctx.globalAlpha = Math.min(1, a * 1.8);
+        ctx.lineWidth = Math.max(1, p.size * (p.star ? 1.15 : 1) * a * this.scale);
         const x0 = this.sx(p.x), y0 = this.sy(p.y);
+        const tl = (p.star ? 0.038 : 0.042) * PX * this.scale * this.cam.zoom;
         ctx.beginPath();
         ctx.moveTo(x0, y0);
-        ctx.lineTo(x0 - p.vx * 0.03 * PX * this.scale, y0 - p.vy * 0.03 * PX * this.scale);
+        ctx.lineTo(x0 - p.vx * tl, y0 - p.vy * tl);
         ctx.stroke();
       }
     }

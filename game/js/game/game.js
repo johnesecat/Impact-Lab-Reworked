@@ -256,6 +256,7 @@ export class Game {
     if (opts.fortress !== undefined) this.fortressUpgrades = opts.fortress;
     this.world = new World();
     this.particles.length = 0;
+    this.holeFire = null; this.fxRng = null;
     this.jets.length = 0;
     this.slugs.length = 0;
     this.crumblers.length = 0;
@@ -398,9 +399,12 @@ export class Game {
     const a = this.aim.angle;
     const arch = ARCHETYPES[r.archetype] || ARCHETYPES.ap;
     const projInvMass = 1 / (15 * (r.massMul || 1)); // WEIGHT bar scales the slug's mass (T3.3)
+    // 3-row rounds (ANVIL, QUAKE, FOUNDATION_BREAKER) sit one pixel higher so
+    // their bottom row clears the launcher floor at the muzzle.
+    const yOff = r.rows >= 3 ? -1 : 0;
     const ids = [];
     for (let c = 0; c < r.cols; c++) for (let rr = 0; rr < r.rows; rr++) {
-      const id = w.addPixel(this.muzzle.x - c, this.muzzle.y + rr, MAT.PROJ, { invMass: projInvMass });
+      const id = w.addPixel(this.muzzle.x - c, this.muzzle.y + rr + yOff, MAT.PROJ, { invMass: projInvMass });
       w.colOvr[id] = c === r.cols - 1 ? r.inFlight.rear : r.inFlight.body; // rear = leftmost
       ids.push(id);
     }
@@ -635,6 +639,7 @@ export class Game {
   resetScene() {
     this.world = new World();
     this.particles.length = 0;
+    this.holeFire = null; this.fxRng = null;
     this.jets.length = 0;
     this.slugs.length = 0;
     this.crumblers.length = 0;
@@ -1084,9 +1089,8 @@ export class Game {
       p.impactBurst = true;
       const simRng = this.rng;
       this.rng = mulberry32((this.shotSeed ^ 0x2545f491) >>> 0);
-      this.spawnStarburst(s.x, s.y, 16, '#FFE268', 200);
-      this.particles.push({ type: 'fireball', x: s.x, y: s.y, life: 0.16, maxLife: 0.16, r: 1.7 });
-      this.spawnSparks(s.x, s.y, 10, dirX, dirY, speed * 0.45, '#FFD24A');
+      this.impactFx(s, dirX, dirY, speed);
+      this.fxRng = this.rng; // hole emitter continues the cosmetic stream
       this.rng = simRng;
     }
     if (p.arch.detonate) { // HIGH EXPLOSIVE — radial blast on first contact (§5.6)
@@ -1108,6 +1112,95 @@ export class Game {
       p.scabDone = true;
       this.scabBackFace(s, dirX, dirY);
     }
+  }
+
+  // Rigid-round impact FX, matched to the reference video (f358–f755):
+  //   0–0.2 s  white flash ball + backward light cone
+  //   0–0.6 s  big white-gold starburst (44 radial streaks) + back-blast sparks
+  //   0.1–0.8 s backward fire jet, orange fireball cluster, chunky square embers
+  //   0.2–1.2 s orange-lit smoke drifting back, grey-lavender smoke rising
+  //   0–2.5 s  lingering flames, smoke wisps and trickling embers at the hole
+  // Cosmetic only: runs on the impact FX PRNG stream, never the sim rng.
+  impactFx(s, dirX, dirY, speed) {
+    const P = this.particles;
+    const rnd = () => this.rng();
+    const ang = Math.atan2(dirY, dirX);
+    const bx = s.x - dirX * 0.6, by = s.y - dirY * 0.6;
+    // 1. white flash ball + light cones (flash back along the shot line)
+    P.push({ type: 'fireball', x: bx, y: by, life: 0.26, maxLife: 0.26, r: 3.6 });
+    P.push({ type: 'blastflash', x: bx, y: by, ang: ang + Math.PI, len: 26, half: 0.44, life: 0.14, maxLife: 0.14 });
+    P.push({ type: 'blastflash', x: s.x, y: s.y, ang, len: 9, half: 0.7, life: 0.10, maxLife: 0.10 });
+    // 1b. sustained white-yellow core pulses over the first 0.75 s (f368–f404)
+    for (let i = 0; i < 7; i++) {
+      const life = 0.14 + rnd() * 0.09;
+      P.push({ type: 'fireball', x: bx - dirX * rnd() * 0.8 + (rnd() - 0.5) * 0.8, y: by - dirY * 0.4 + (rnd() - 0.5) * 1.4,
+        r: 1.7 + rnd() * 1.1, life, maxLife: life, delay: 0.06 + i * 0.075 + rnd() * 0.03 });
+    }
+    // 2. big white-gold starburst + dense inner rays + directional back-blast
+    this.spawnStarburst(s.x, s.y, 56, '#FFE268', 350);
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * Math.PI * 2 + (rnd() - 0.5) * 0.35;
+      const v = 80 + rnd() * 190;
+      const life = 0.45 + rnd() * 0.4;
+      const c = rnd();
+      P.push({ type: 'spark', x: s.x, y: s.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v,
+        life, maxLife: life, color: c < 0.4 ? '#FFE268' : c < 0.7 ? '#FFFFFF' : '#FFB020',
+        size: 1.7 + rnd() * 1.6, star: true });
+    }
+    for (let i = 0; i < 30; i++) {
+      const a = ang + Math.PI + (rnd() - 0.5) * 1.9;
+      const v = speed * (0.35 + rnd() * 0.85);
+      const life = 0.45 + rnd() * 0.6;
+      const c = rnd();
+      P.push({ type: 'spark', x: s.x, y: s.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - v * 0.10,
+        life, maxLife: life, color: c < 0.42 ? '#FFD24A' : c < 0.68 ? '#FFFFFF' : '#FF9A2E',
+        size: 2.2 + rnd() * 2.2, star: true });
+    }
+    // 3. backward fire jet + orange fireball cluster behind the face (f404–f455)
+    for (let i = 0; i < 13; i++) {
+      const near = i < 5; // tight cluster hugging the hole
+      const back = near ? 0.2 + rnd() * 1.5 : 0.9 + rnd() * 4.2;
+      const life = 0.42 + rnd() * 0.6;
+      P.push({
+        type: 'fireblob', x: bx - dirX * back + (rnd() - 0.5) * 1.6, y: by - dirY * back + (rnd() - 0.5) * 3.0,
+        vx: -dirX * (near ? 2 + rnd() * 8 : 12 + rnd() * 26) + (rnd() - 0.5) * 6, vy: -4 - rnd() * 13,
+        r: 1.0 + rnd() * 1.2, life, maxLife: life, delay: 0.03 + rnd() * 0.34,
+      });
+    }
+    // 4. chunky square embers thrown out, mostly backward and upward
+    for (let i = 0; i < 54; i++) {
+      const a = ang + Math.PI + (rnd() - 0.5) * 3.4;
+      const v = 30 + rnd() * 130;
+      const life = 1.2 + rnd() * 1.8;
+      P.push({
+        type: 'mote', x: bx + (rnd() - 0.5) * 1.5, y: by + (rnd() - 0.5) * 2.5,
+        vx: Math.cos(a) * v - dirX * 14, vy: Math.sin(a) * v - 18 - rnd() * 42,
+        size: 2.8 + rnd() * 3.2, life, maxLife: life, delay: rnd() * 0.05,
+      });
+    }
+    // 5. smoke: orange-lit puffs drifting back-left, cool lavender-grey puffs
+    //    rising above the hole (f470–f750)
+    for (let i = 0; i < 16; i++) {
+      const life = 0.9 + rnd() * 1.1;
+      const c = rnd();
+      P.push({
+        type: 'smoke', x: bx - dirX * (0.8 + rnd() * 3.2) + (rnd() - 0.5) * 2, y: by - dirY * 1.5 + (rnd() - 0.5) * 3,
+        vx: -6 - rnd() * 14, vy: -5 - rnd() * 11, r: 1.1 + rnd() * 0.9,
+        life, maxLife: life, delay: 0.05 + rnd() * 0.7,
+        color: c < 0.5 ? '#D2553A' : c < 0.8 ? '#B8463C' : '#E0703A', lit: true,
+      });
+    }
+    for (let i = 0; i < 14; i++) {
+      const life = 1.8 + rnd() * 1.6;
+      P.push({
+        type: 'smoke', x: bx + (rnd() - 0.5) * 2.4, y: by - 1.2 - rnd() * 2.2,
+        vx: -4 - rnd() * 4, vy: -7 - rnd() * 9, r: 1.1 + rnd() * 0.9,
+        life, maxLife: life, delay: 0.06 + rnd() * 0.8, color: rnd() < 0.5 ? '#8E8AA0' : '#737187',
+      });
+    }
+    // 6. lingering hole emitter: flames, smoke wisps, trickling embers
+    this.holeFire = { x: bx, y: by, dirX, dirY, t: 0, next: 0.12, nextSmoke: 0.18, nextMote: 0.14,
+      flameUntil: 1.7, smokeUntil: 3.4, moteUntil: 1.2 };
   }
 
   // Exit-slab ejection (T2.3, p01/p02): as the slug punches out, a coherent
@@ -1387,13 +1480,14 @@ export class Game {
       this._dbg.sparksSpawned = (this._dbg.sparksSpawned || 0) + 1;
       const ang = (i / n) * Math.PI * 2 + (this.rng() - 0.5) * 0.3;
       const v = speed * (0.45 + this.rng() * 0.75);
-      const life = 0.6 + this.rng() * 0.6;
+      const life = 0.75 + this.rng() * 0.65;
+      const c = this.rng();
       this.particles.push({
         type: 'spark', x, y,
         vx: Math.cos(ang) * v, vy: Math.sin(ang) * v,
         life, maxLife: life,
-        color: this.rng() < 0.5 ? tint : (this.rng() < 0.5 ? '#FFE268' : '#FFFFFF'),
-        size: 2.4 + this.rng() * 2.2,
+        color: c < 0.45 ? tint : c < 0.68 ? '#FFFFFF' : c < 0.86 ? '#FFE268' : '#FF9A2E',
+        size: 1.9 + this.rng() * 2.0,
         star: true,
       });
     }
@@ -1500,11 +1594,13 @@ export class Game {
   // Soft dark smoke bloom, rising (guide §5.8).
   spawnSmoke(x, y) {
     if (this.particles.length > 900) return;
-    const life = 1.2 + this.rng() * 1.0;
+    const life = 1.3 + this.rng() * 1.1;
+    const col = this.rng();
     this.particles.push({
       type: 'smoke', x, y,
-      vx: (this.rng() - 0.5) * 3, vy: -5 - this.rng() * 5,
-      r: 1.2, life, maxLife: life,
+      vx: (this.rng() - 0.5) * 4 - 2, vy: -5 - this.rng() * 6,
+      r: 1.0 + this.rng() * 0.6, life, maxLife: life,
+      color: col < 0.4 ? '#6E6C82' : col < 0.75 ? '#8A879E' : '#57566B',
     });
   }
 
@@ -1535,12 +1631,24 @@ export class Game {
     for (let i = ps.length - 1; i >= 0; i--) {
       const p = ps[i];
       p.life -= dt;
+      if (p.delay > 0) { p.delay -= dt; continue; } // staged FX: wait, then live
       if (p.life <= 0) { ps.splice(i, 1); continue; }
       if (p.type === 'spark') {
         p.vy += G * 0.6 * dt; // floaty spark gravity (§5.4)
         p.x += p.vx * dt; p.y += p.vy * dt;
       } else if (p.type === 'fireball') {
         p.r += 26 * dt; // ~0.3 s expansion (§5.8)
+      } else if (p.type === 'fireblob') {
+        p.vx *= 1 - 1.2 * dt; p.vy -= 10 * dt;
+        p.x += p.vx * dt; p.y += p.vy * dt;
+        p.r += 1.6 * dt;
+      } else if (p.type === 'mote') {
+        p.vy += G * dt; // chunky ember falls and bounces on the floor
+        p.x += p.vx * dt; p.y += p.vy * dt;
+        const fl = this.world.floorY;
+        if (fl !== Infinity && p.y > fl) {
+          p.y = fl; p.vy = Math.abs(p.vy) > 20 ? -p.vy * 0.34 : 0; p.vx *= 0.6;
+        }
       } else if (p.type === 'ember') {
         p.vy -= 18 * dt; // buoyant rise
         p.vx *= 1 - 1.5 * dt;
@@ -1561,7 +1669,7 @@ export class Game {
           }
         }
       } else if (p.type === 'smoke') {
-        p.r += 2.2 * dt; // blooming
+        p.r += 2.8 * dt; // blooming
         p.x += p.vx * dt; p.y += p.vy * dt;
       } else if (p.type === 'molten') {
         p.vy += G * dt; // true fall
@@ -1579,6 +1687,47 @@ export class Game {
         }
       }
     }
+    // Lingering hole emitter (rigid-round impact): flickering flames, smoke
+    // wisps, trickling embers. Uses the cosmetic FX stream only.
+    const hf = this.holeFire;
+    if (hf) {
+      hf.t += dt;
+      const R = this.fxRng;
+      if (hf.t <= hf.flameUntil && hf.t >= hf.next) {
+        hf.next += 0.045 + (R ? R() : 0.5) * 0.05;
+        if (ps.length < 900) {
+          const off = (R ? R() - 0.5 : 0) * 2.6;
+          const ox = hf.x - hf.dirY * off + hf.dirX * (R ? R() * 0.8 : 0.3);
+          const oy = hf.y + hf.dirX * off + hf.dirY * 0.3 - (R ? R() * 1.4 : 0.6);
+          const life = 0.22 + (R ? R() : 0.5) * 0.26;
+          ps.push({ type: 'fireblob', x: ox, y: oy,
+            vx: -hf.dirX * (2 + (R ? R() * 8 : 4)) + (R ? (R() - 0.5) * 4 : 0), vy: -5 - (R ? R() * 9 : 4),
+            r: 0.45 + (R ? R() : 0.5) * 0.75, life, maxLife: life });
+        }
+      }
+      if (hf.t <= hf.smokeUntil && hf.t >= hf.nextSmoke) {
+        hf.nextSmoke += 0.15 + (R ? R() : 0.5) * 0.12;
+        if (ps.length < 900) {
+          const warm = hf.t < 1.9; // fire-lit smoke first, grey wisps after
+          const life = (warm ? 1.3 : 1.6) + (R ? R() : 0.5) * (warm ? 1.0 : 0.9);
+          const cc = R ? R() : 0.5;
+          ps.push({ type: 'smoke', x: hf.x + (R ? (R() - 0.5) * 2.4 : 0), y: hf.y - 1 - (R ? R() * 2.2 : 1),
+            vx: -3 - (R ? R() * 6 : 3) - (warm ? 3 : 2), vy: -6 - (R ? R() * 9 : 4),
+            r: 0.95 + (R ? R() : 0.5) * 0.85, life, maxLife: life,
+            color: warm ? (cc < 0.5 ? '#C25A40' : '#B84A3E') : (cc < 0.5 ? '#8E8AA0' : '#77758C'), lit: warm });
+        }
+      }
+      if (hf.t <= hf.moteUntil && hf.t >= hf.nextMote) {
+        hf.nextMote += 0.07 + (R ? R() : 0.5) * 0.08;
+        if (ps.length < 900) {
+          const life = 0.7 + (R ? R() : 0.5) * 0.9;
+          ps.push({ type: 'mote', x: hf.x + (R ? (R() - 0.5) * 1.8 : 0), y: hf.y + (R ? (R() - 0.5) * 1.8 : 0),
+            vx: -12 - (R ? R() * 46 : 20), vy: -8 - (R ? R() * 30 : 12),
+            size: 1.8 + (R ? R() : 0.5) * 2.2, life, maxLife: life });
+        }
+      }
+      if (hf.t > hf.smokeUntil && hf.t > hf.flameUntil && hf.t > hf.moteUntil) this.holeFire = null;
+    }
   }
 
   // ---------- camera (guide §5.11) ----------
@@ -1590,7 +1739,8 @@ export class Game {
     let targetX = 106.5, targetZ = 1, targetY = 49;
     if (p && p.phase !== 'SPENT' && p.phase !== 'LODGED' && p.phase !== 'DETONATED') {
       const s = this.projStats();
-      targetX = Math.max(106.5, Math.min(s.x + 20, 213 - 106.5)); // velocity lead
+      // zoomed view frames the hole slightly left of centre (video: wall ~57%)
+      targetX = Math.max(106.5, Math.min(126, s.x - 8));
       if (p.phase === 'IN_FLIGHT') {
         // camera pushes in as the round closes on the target (video ~1.9×)
         const prog = Math.max(0, Math.min(1, (s.x - p.fireX) / 112));
@@ -1604,7 +1754,7 @@ export class Game {
       this.camHold -= dt * this.timeScale;
       if (p) {
         const s = this.projStats();
-        targetX = Math.max(106.5, Math.min(s.x, 213 - 106.5));
+        targetX = Math.max(106.5, Math.min(126, s.x - 8));
         targetZ = 1.9;
         targetY = Math.max(49, Math.min(80, s.y + 8));
       }

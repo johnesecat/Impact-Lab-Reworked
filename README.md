@@ -37,7 +37,7 @@ earned. Progress is saved in `localStorage` under `impactlab_save_v1` (export/im
 - `?bench=1` shows an FPS / update / render timing overlay.
 - `?shot=N` fires at t=0, steps N 60 fps frames deterministically, renders once and sets
   `window.__shotReady` (used for repeatable captures).
-- `python3 dev/verify.py` runs the Playwright verification suites (17 suites).
+- `python3 dev/verify.py` runs the Playwright verification suites (18 suites).
 
 ## Layout
 

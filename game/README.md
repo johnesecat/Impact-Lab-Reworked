@@ -117,8 +117,11 @@ T9.6 iPhone Safari audit (visualViewport-sized app + canvas, safe-area
 padding, scroll-friendly touch guard, pinch/gesture suppression, sleep/wake
 pause + resync, private-mode storage fallback), T9.7 reference-video bullet
 pass (pixel-art shell, orange spark trail, muzzle flash, contact burst,
-follow-cam zoom), 844×390 / 667×375 layout fixes, touch playthrough —
-verify.py 17/17 PASS.
+follow-cam zoom), 844×390 / 667×375 layout fixes, touch playthrough, T9.8
+reference-matched impact/aftermath FX (flash cone, core pulses, starburst,
+fire jet, embers, lit + grey smoke, lingering hole flames) and per-family
+shell art (soft round-nose, HEAT dart, sabot/finned, wedge, drill) —
+verify.py 18/18 PASS.
 
 NEXT: enable GitHub Pages (main / root) + on-device iPhone Safari pass; T9.3
 footage image-diff; T9.1 dirty-rect rendering.

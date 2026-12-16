@@ -669,3 +669,72 @@ async def t_t97_mobile(p):
     await b.close()
     print(("PASS" if ok_all else "FAIL"), "T9.7-MOBILE", json.dumps(out))
     return ok_all
+
+
+async def t_t98_impact(p):
+    """T9.8 Impact/aftermath FX (reference video match) + other family shells.
+    Impact: flash cone, fireball pulses, starburst, fireblobs, embers, soft smoke
+    (lit then grey) and lingering hole flames; bright pixels near the hole.
+    Shells: every family sample draws its own silhouette in flight."""
+    ok_all, out = True, {}
+    b = await p.chromium.launch()
+    ctx = await b.new_context(viewport={"width": 844, "height": 390}, device_scale_factor=2, is_mobile=True, has_touch=True)
+    page = await ctx.new_page(); errs = []
+    page.on("pageerror", lambda e: errs.append(str(e)))
+    page.on("console", lambda m: errs.append(m.text) if m.type == "error" else None)
+    await page.goto(BASE + "?scene=range&angle=-0.05&power=300&shot=0", wait_until="networkidle"); await page.wait_for_timeout(800)
+    burst = await page.evaluate("""()=>{ __loop.stop(); __game.resetScene(); __game.setAimAngle(-0.05); __game.setPower(300); __game.fire();
+      let f=0; while(f++<80 && __game.projectile.phase!=='PENETRATING'){ for(let k=0;k<4;k++) __game.update(1/240); }
+      const hit = __game.projectile.impactBurst === true;
+      const hole = [__game.renderer.sx(__game.projStats().x), __game.renderer.sy(__game.projStats().y)];
+      for(let i=0;i<22;i++){ for(let k=0;k<4;k++) __game.update(1/240); }
+      const cts={}; for(const pt of __game.particles) if(!(pt.delay>0)) cts[pt.type]=(cts[pt.type]||0)+1;
+      __game.renderer.render(__game.world,__game.particles,__game);
+      const c=__game.renderer.canvas, g=c.getContext('2d'); const d=g.getImageData(hole[0]-300, Math.max(0,hole[1]-110), 420, 220).data;
+      let white=0, warm=0, lit=0;
+      for(let i=0;i<d.length;i+=4){ const r=d[i],gg=d[i+1],bb=d[i+2];
+        if(r>225&&gg>205&&bb>150) white++; if(r>200&&gg>110&&r-bb>60) warm++; if(r>170&&gg<150&&bb<150&&r-bb>40) lit++; }
+      return {hit, cts, zoom:+__game.renderer.cam.zoom.toFixed(2), white, warm}; }""")
+    await page.wait_for_timeout(60)
+    late = await page.evaluate("""()=>{ for(let i=0;i<78;i++){ for(let k=0;k<4;k++) __game.update(1/240); }
+      const cts={}; let litSmoke=0, greySmoke=0; for(const pt of __game.particles) if(pt.type==='smoke'&&!(pt.delay>0)){ cts.smoke=(cts.smoke||0)+1; if(pt.lit) litSmoke++; else greySmoke++; }
+      for(const pt of __game.particles) if(!(pt.delay>0) && (pt.type==='fireblob'||pt.type==='flame'||pt.type==='mote')) cts[pt.type]=(cts[pt.type]||0)+1;
+      __game.renderer.render(__game.world,__game.particles,__game);
+      const c=__game.renderer.canvas, g=c.getContext('2d'); const d=g.getImageData(0, 0, c.width, c.height).data;
+      let grey=0; for(let i=0;i<d.length;i+=4){ const r=d[i],gg=d[i+1],bb=d[i+2]; const mx=Math.max(r,gg,bb), mn=Math.min(r,gg,bb); if(mx>55&&mx<135&&mx-mn<40) grey++; }
+      return {cts, litSmoke, greySmoke, grey}; }""")
+    ok_b = (burst["hit"] and burst["cts"].get("fireblob", 0) >= 4 and burst["cts"].get("mote", 0) >= 20
+            and burst["cts"].get("smoke", 0) >= 10 and burst["cts"].get("spark", 0) >= 100
+            and burst["zoom"] >= 1.7 and burst["white"] >= 800 and burst["warm"] >= 800
+            and late["litSmoke"] >= 1 and late["greySmoke"] >= 3 and late["grey"] >= 4000
+            and late["cts"].get("fireblob", 0) >= 1)
+    out["AP_IMPACT"] = {"burst": burst, "late": late, "ok": ok_b}; ok_all &= ok_b; await b.close()
+
+    fams = ["AP_SOLID_SHOT", "SOFT_NOSE", "HEAT_ROUND", "HESH_ROUND", "HE_BLAST", "APHE_HYBRID",
+            "APDS_SABOT", "FINNED_DART", "WEDGE", "DRILLHEAD", "ANVIL", "QUAKE"]
+    b = await p.chromium.launch()
+    ctx = await b.new_context(viewport={"width": 844, "height": 390}, device_scale_factor=2, is_mobile=True, has_touch=True)
+    page = await ctx.new_page(); errs2 = []
+    page.on("pageerror", lambda e: errs2.append(str(e)))
+    shells = {}
+    for key in fams:
+        await page.goto(BASE + f"?scene=range&round={key}&power=300", wait_until="networkidle"); await page.wait_for_timeout(500)
+        st = await page.evaluate("""()=>{ __loop.stop(); let fired=false;
+          for (const pw of [300, 280, 260, 240, 320, 220, 350, 400, 200]) { __game.setPower(pw); fired=__game.fire(); if (fired) break; }
+          if (!fired) return {fired, phase:null, ink:0};
+          for(let i=0;i<2;i++){ for(let k=0;k<4;k++) __game.update(1/240); }
+          const p=__game.projectile; const phase=p&&p.phase; const s=__game.projStats(); const R=__game.renderer;
+          R.render(__game.world,__game.particles,__game);
+          const c=R.canvas, g=c.getContext('2d'); const cx=Math.round(R.sx(s.x)), cy=Math.round(R.sy(s.y));
+          const x0=Math.max(0,Math.min(c.width-220,cx-110)), y0=Math.max(0,Math.min(c.height-130,cy-65));
+          const d=g.getImageData(x0,y0,220,130).data; let ink=0;
+          for(let i=0;i<d.length;i+=4){ if(Math.abs(d[i]-14)+Math.abs(d[i+1]-20)+Math.abs(d[i+2]-32) > 36) ink++; }
+          return {fired, phase, ink, name:__game.round.name, fam:__game.round.family}; }""")
+        shells[key] = [st["phase"], st["ink"]]
+        if not (st["fired"] and st["phase"] == "IN_FLIGHT" and st["ink"] >= 120): ok_all = False; shells[key].append("BAD")
+    out["SHELLS"] = shells
+    ok_all &= not errs and not errs2
+    if errs or errs2: out["errs"] = errs + errs2
+    await b.close()
+    print(("PASS" if ok_all else "FAIL"), "T9.8-IMPACT", json.dumps(out))
+    return ok_all
